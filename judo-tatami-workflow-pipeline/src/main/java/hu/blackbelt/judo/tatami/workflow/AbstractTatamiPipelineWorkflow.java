@@ -1,0 +1,247 @@
+package hu.blackbelt.judo.tatami.workflow;
+
+/*-
+ * #%L
+ * Judo :: Tatami :: Workflow
+ * %%
+ * Copyright (C) 2018 - 2023 BlackBelt Technology
+ * %%
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0.
+ *
+ * This Source Code may also be made available under the following Secondary
+ * Licenses when the conditions for such availability set forth in the Eclipse
+ * Public License, v. 2.0 are satisfied: GNU General Public License, version 2
+ * with the GNU Classpath Exception which is
+ * available at https://www.gnu.org/software/classpath/license.html.
+ *
+ * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0
+ * #L%
+ */
+
+import hu.blackbelt.judo.meta.esm.runtime.EsmModel;
+import hu.blackbelt.judo.meta.psm.runtime.PsmModel;
+import hu.blackbelt.judo.tatami.core.workflow.engine.WorkFlowEngine;
+import hu.blackbelt.judo.tatami.core.workflow.flow.WorkFlow;
+import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
+import hu.blackbelt.judo.tatami.core.workflow.work.Work;
+import hu.blackbelt.judo.tatami.core.workflow.work.WorkReport;
+import hu.blackbelt.judo.tatami.core.workflow.work.WorkStatus;
+import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
+
+import java.util.Comparator;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static hu.blackbelt.judo.tatami.asm2keycloak.Asm2KeycloakWork.Asm2KeycloakWorkParameter.asm2KeycloakWorkParameter;
+import static hu.blackbelt.judo.tatami.asm2rdbms.Asm2RdbmsWork.Asm2RdbmsWorkParameter.asm2RdbmsWorkParameter;
+import static hu.blackbelt.judo.tatami.core.workflow.engine.WorkFlowEngineBuilder.aNewWorkFlowEngine;
+import static hu.blackbelt.judo.tatami.core.workflow.flow.ParallelFlow.Builder.aNewParallelFlow;
+import static hu.blackbelt.judo.tatami.core.workflow.flow.SequentialFlow.Builder.aNewSequentialFlow;
+import static hu.blackbelt.judo.tatami.esm2psm.Esm2PsmWork.Esm2PsmWorkParameter.esm2PsmWorkParameter;
+import static hu.blackbelt.judo.tatami.psm2asm.Psm2AsmWork.Psm2AsmWorkParameter.psm2AsmWorkParameter;
+import static hu.blackbelt.judo.tatami.psm2measure.Psm2MeasureWork.Psm2MeasureWorkParameter.psm2MeasureWorkParameter;
+
+@Slf4j
+public abstract class AbstractTatamiPipelineWorkflow {
+
+    @Getter
+    protected final TransformationContext transformationContext;
+
+    @Getter
+    protected final DefaultWorkflowSetupParameters parameters;
+
+    @Getter
+    protected final WorkflowMetrics metrics;
+
+    public AbstractTatamiPipelineWorkflow(DefaultWorkflowSetupParameters.DefaultWorkflowSetupParametersBuilder builder) {
+        this(builder.build());
+    }
+
+    public AbstractTatamiPipelineWorkflow(DefaultWorkflowSetupParameters parameters) {
+        this(parameters, new TransformationContext(null), parameters.getEnableMetrics() ? new DefaultWorkflowMetricsCollector() : null);
+    }
+
+    public AbstractTatamiPipelineWorkflow(DefaultWorkflowSetupParameters parameters, TransformationContext transformationContext, WorkflowMetrics metrics) {
+        this.parameters = parameters;
+        this.transformationContext = transformationContext;
+        this.metrics = metrics;
+    }
+
+    abstract public void loadModels(WorkflowHelper workflowFactory, WorkflowMetrics metrics, TransformationContext transformationContext, DefaultWorkflowSetupParameters parameters);
+
+    public WorkReport startDefaultWorkflow() {
+
+        TransformationContext.TransformationContextVerifier verifier = transformationContext.transformationContextVerifier;
+        WorkflowHelper workflowHelper = new WorkflowHelper(transformationContext, metrics);
+
+        transformationContext.put(esm2PsmWorkParameter()
+                .createTrace(!parameters.getIgnoreEsm2PsmTrace())
+                .stringMaxLength(parameters.getStringMaxLength())
+                .useCache(parameters.getUseCache())
+                .parallel(parameters.getRunInParallel())
+                .generateActors(parameters.generateActors)
+                .generateOperations(parameters.generateOperations)
+                .generateBehaviours(parameters.generateBehaviours)
+                .generateTransferObjectTypes(parameters.generateTransferObjectTypes)
+                .generateDefaultTransferObjectTypes(parameters.generateDefaultTransferObjectTypes)
+                .build());
+        transformationContext.put(psm2AsmWorkParameter()
+                .createTrace(!parameters.getIgnorePsm2AsmTrace())
+                .useCache(parameters.getUseCache())
+                .parallel(parameters.getRunInParallel())
+                .build());
+        transformationContext.put(psm2MeasureWorkParameter()
+                .createTrace(!parameters.getIgnorePsm2MeasureTrace())
+                .useCache(parameters.getUseCache())
+                .parallel(parameters.getRunInParallel())
+                .build());
+        transformationContext.put(asm2KeycloakWorkParameter()
+                .createTrace(!parameters.getIgnoreAsm2KeycloakTrace())
+                .useCache(parameters.getUseCache())
+                .parallel(parameters.getRunInParallel())
+                .build());
+        transformationContext.put(asm2RdbmsWorkParameter()
+                .createTrace(!parameters.getIgnoreAsm2RdbmsTrace())
+                .useCache(parameters.getUseCache())
+                .parallel(parameters.getRunInParallel())
+                .createSimpleName(parameters.getRdbmsCreateSimpleName())
+                .nameSize(parameters.getRdbmsNameSize())
+                .shortNameSize(parameters.getRdbmsShortNameSize())
+                .tableNameMaxSize(parameters.getRdbmsTableNameMaxSize())
+                .columnMaxNameSize(parameters.getRdbmsColumnMaxNameSize())
+                .tablePrefix(parameters.getRdbmsTablePrefix())
+                .columnPrefix(parameters.getRdbmsColumnPrefix())
+                .foreignKeyPrefix(parameters.getRdbmsForeignKeyPrefix())
+                .inverseForeignKeyPrefix(parameters.getRdbmsInverseForeignKeyPrefix())
+                .junctionTablePrefix(parameters.getRdbmsJunctionTablePrefix())
+                .build());
+
+        if (!verifier.verifyClassPresent(EsmModel.class) && !verifier.verifyClassPresent(PsmModel.class)) {
+            loadModels(workflowHelper, metrics, transformationContext, parameters);
+        }
+
+        Optional<Work> validateEsmWork = parameters.getValidateModels() && verifier.verifyClassPresent(EsmModel.class) ?
+                Optional.of(workflowHelper.createEsmValidateWork()) :
+                Optional.empty();
+
+        Optional<Work> validatePsmWork = parameters.getValidateModels() && verifier.verifyClassPresent(PsmModel.class) ?
+                Optional.of(workflowHelper.createPsmValidateWork()) :
+                Optional.empty();
+
+        Optional<Work> createPsmWork = parameters.getIgnoreEsm2Psm() || workflowHelper.esm2PsmOutputPredicate().get() ?
+                Optional.empty() :
+                Optional.of(workflowHelper.createEsm2PsmWork());
+
+        Optional<Work> createMeasure = parameters.getIgnorePsm2Measure() || workflowHelper.psm2MeasureOutputPredicate().get() ?
+                Optional.empty() :
+                Optional.of(workflowHelper.createPsm2MeasureWork());
+
+        Optional<Work> createAsmWork = parameters.getIgnorePsm2Asm() || workflowHelper.psm2AsmOutputPredicate().get() ?
+                Optional.empty() :
+                Optional.of(workflowHelper.createPsm2AsmWork());
+
+        Optional<Work> createExpressionWork = parameters.getIgnorePsm2Asm() || parameters.getIgnoreAsm2Expression() || workflowHelper.asm2ExpressionOutputPredicate().get() ?
+                Optional.empty() :
+                Optional.of(workflowHelper.createAsm2ExpressionWork(parameters.getValidateModels()));
+
+        Optional<Work> createScriptWork = parameters.getIgnorePsm2Asm() || parameters.getIgnoreAsm2Script() || workflowHelper.asm2ScriptOutputPredicate().get()  ?
+                Optional.empty() :
+                Optional.of(workflowHelper.createAsm2ScriptWork());
+
+        Optional<Work> createKeycloakWork = parameters.getIgnorePsm2Asm() || parameters.getIgnoreAsm2Keycloak() || workflowHelper.asm2KeycloakOutputPredicate().get() ?
+                Optional.empty() :
+                Optional.of(workflowHelper.createAsm2KeycloakWork());
+
+        Optional<Work> createOperationWork = parameters.getIgnorePsm2Asm() || parameters.getIgnoreAsm2Script() || parameters.getIgnoreScript2Operation() || workflowHelper.script2OperationOutputPredicate().get() ?
+                Optional.empty() :
+                Optional.of(workflowHelper.createScript2OperationWork());
+
+        Stream<Optional<Work>> createRdbmsWorks = parameters.getIgnorePsm2Asm() || parameters.getIgnoreAsm2Rdbms() ?
+                Stream.empty() :
+                parameters.getDialectList()
+                        .stream()
+                        .filter(dialect -> !workflowHelper.asm2RdbmsOutputPredicate(dialect).get())
+                        .map(dialect -> Optional.of(workflowHelper.createAsm2RdbmsWork(dialect, parameters.getIgnoreRdbms2Liquibase()))
+                );
+
+        Stream<Optional<Work>> createLiquibaseWorks = parameters.getIgnorePsm2Asm() || parameters.getIgnoreAsm2Rdbms() || parameters.getIgnoreRdbms2Liquibase() ?
+                Stream.empty() :
+                parameters.getDialectList()
+                        .stream()
+                        .filter(dialect -> !workflowHelper.rdbms2LiquibaseOutputPredicate(dialect).get())
+                        .map(dialect -> Optional.of(workflowHelper.createRdbms2LiquibaseWork(dialect))
+                );
+
+        WorkFlow workflow;
+
+        if (parameters.getRunInParallel()) {
+            workflow = aNewSequentialFlow()
+                    .named("Validate ESM and execute ESM, PSM and ASM transformations")
+                    .execute(
+                            Optional.of(
+                                    aNewParallelFlow()
+                                            .named("Parallel Validations")
+                                            .execute(Stream.of(validateEsmWork, validatePsmWork))
+                                            .build()),
+                            Optional.of(
+                                    aNewParallelFlow()
+                                            .named("Parallel ESM Transformations")
+                                            .execute(Stream.of(createPsmWork))
+                                            .build()),
+                            Optional.of(
+                                    aNewParallelFlow()
+                                            .named("Parallel PSM Transformations")
+                                            .execute(Stream.of(createAsmWork, createMeasure))
+                                            .build()),
+                            Optional.of(
+                                    aNewParallelFlow()
+                                            .named("Parallel ASM Transformations")
+                                            .execute(Stream.concat(
+                                                    Stream.of(createExpressionWork, createKeycloakWork, createScriptWork),
+                                                    createRdbmsWorks
+                                            ))
+                                            .build()),
+                            Optional.of(
+                                    aNewParallelFlow()
+                                            .named("Parallel RDBMS, SCRIPT Transformations")
+                                            .execute(Stream.concat(
+                                                    Stream.of(createOperationWork),
+                                                    createLiquibaseWorks
+                                            ))
+                                            .build())
+
+                    ).build();
+        } else {
+            workflow = aNewSequentialFlow()
+                    .named("Run all transformations sequentially")
+                    .execute(
+                            Stream.concat(
+                                    Stream.of(validateEsmWork, validatePsmWork, createPsmWork,
+                                            createAsmWork, createMeasure,
+                                            createExpressionWork, createKeycloakWork, createScriptWork, createOperationWork),
+                                    Stream.concat(createRdbmsWorks, createLiquibaseWorks)
+                            )
+                    ).build();
+        }
+
+        WorkFlowEngine workFlowEngine = aNewWorkFlowEngine().build();
+        WorkReport workReport = workFlowEngine.run(workflow);
+
+        if (workReport.getStatus() == WorkStatus.FAILED) {
+            throw new IllegalStateException("Transformation failed", workReport.getError());
+        }
+
+        if (parameters.getEnableMetrics()) {
+            int maxRowWidth = metrics.getExecutionTimes().entrySet().stream().map(k -> k.getKey().length()).max(Comparator.comparing(k -> k)).orElse(0);
+            log.info("Workflow summary: {}", metrics.getExecutionTimes().entrySet().stream()
+                    .map(e -> "\n  - " + e.getKey() + " ".repeat(maxRowWidth - e.getKey().length()) + " " + ((double) e.getValue()) / 1000.0f + " s")
+                    .collect(Collectors.joining()));
+        }
+
+        return workReport;
+    }
+}

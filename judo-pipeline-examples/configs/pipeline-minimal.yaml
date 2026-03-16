@@ -1,0 +1,24 @@
+# pipeline-minimal.yaml
+# Minimal pipeline configuration — runs all stages with ETL engine, no generators.
+# Suitable as a quick smoke test.
+
+engine: ETL
+parallel: false
+
+stages:
+  - name: esm2psm
+    enabled: true
+  - name: psm2asm
+    enabled: true
+  - name: psm2measure
+    enabled: true
+  - name: asm2rdbms
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true
+  - name: rdbms2liquibase
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true

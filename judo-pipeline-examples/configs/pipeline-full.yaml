@@ -1,0 +1,53 @@
+# pipeline-full.yaml
+# Full pipeline configuration — all stages, generators, validation, and metrics enabled.
+# Uses Zeta engine for all stages.
+
+engine: ZETA
+parallel: true
+
+stages:
+  - name: esm2psm
+    enabled: true
+  - name: psm2asm
+    enabled: true
+  - name: psm2measure
+    enabled: true
+  - name: asm2keycloak
+    enabled: true
+  - name: asm2script
+    enabled: true
+  - name: asm2rdbms
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true
+      - name: postgresql
+        enabled: true
+  - name: rdbms2liquibase
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true
+      - name: postgresql
+        enabled: true
+  - name: script2operation
+    enabled: true
+
+generators:
+  - template: judo-psm-generator-sdk-core
+    engine: sdk
+    targetDirectory: ${project.build.directory}/generated-sources/sdk
+  - template: judo-psm-generator-jaxrs
+    engine: sdk
+    targetDirectory: ${project.build.directory}/generated-sources/jaxrs
+  - template: judo-psm-generator-restassured
+    engine: sdk
+    targetDirectory: ${project.build.directory}/generated-test-sources/restassured
+
+validation:
+  enabled: true
+  failOnError: true
+
+metrics:
+  enabled: true
+  outputFile: ${project.build.directory}/pipeline-metrics.json

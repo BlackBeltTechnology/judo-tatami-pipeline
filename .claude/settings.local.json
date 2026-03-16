@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//Users/robson/Project/judo-ng/**)",
+      "Bash(openspec list --json)",
+      "Bash(openspec list)"
+    ]
+  }
+}

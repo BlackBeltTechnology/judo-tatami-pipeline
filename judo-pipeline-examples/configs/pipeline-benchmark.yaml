@@ -1,0 +1,36 @@
+# pipeline-benchmark.yaml
+# Benchmark pipeline configuration — used with the pipeline:benchmark Maven goal.
+#
+# The benchmark goal will:
+#   1. Generate synthetic models of specified entity counts
+#   2. Run each stage N times (with warmup) measuring elapsed time and memory
+#   3. Report median, min, max, stddev, and throughput
+#   4. Optionally compare ETL vs Zeta throughput
+#
+# CLI override examples:
+#   mvn pipeline:benchmark -Dpipeline.benchmarkMode=both
+#   mvn pipeline:benchmark -Dpipeline.benchmarkSizes=10,100,500,1000
+#   mvn pipeline:benchmark -Dpipeline.benchmarkIterations=5
+#   mvn pipeline:benchmark -Dpipeline.memoryProfiling=true
+
+engine: ZETA
+parallel: false   # Disable parallelism for reproducible benchmarks
+
+stages:
+  - name: esm2psm
+    enabled: true
+  - name: psm2asm
+    enabled: true
+  - name: psm2measure
+    enabled: true
+  - name: asm2rdbms
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true
+
+generators: []
+
+metrics:
+  enabled: true
+  outputFile: ${project.build.directory}/benchmark-pipeline-metrics.json

@@ -1,0 +1,33 @@
+# pipeline-ui-only.yaml
+# UI-only pipeline — runs ESM2PSM and ESM2UI stages, generates React UI artifacts.
+# Intended for projects that use an external backend but want JUDO-generated UI.
+
+engine: ZETA
+parallel: false
+
+stages:
+  - name: esm2psm
+    enabled: true
+  - name: esm2ui
+    enabled: true
+
+  # Backend stages disabled
+  - name: psm2asm
+    enabled: false
+  - name: psm2measure
+    enabled: false
+  - name: asm2rdbms
+    enabled: false
+  - name: rdbms2liquibase
+    enabled: false
+  - name: asm2keycloak
+    enabled: false
+  - name: asm2script
+    enabled: false
+  - name: script2operation
+    enabled: false
+
+generators:
+  - template: judo-ui-react-template
+    engine: ui
+    targetDirectory: ${project.build.directory}/generated-sources/ui

@@ -1,0 +1,39 @@
+# pipeline-comparison.yaml
+# Comparison pipeline — runs both ETL and Zeta engines for equivalence validation.
+# Used with the pipeline:compare Maven goal.
+#
+# The compare goal will:
+#   1. Execute the pipeline with engine: ETL → collect outputs
+#   2. Execute the pipeline with engine: ZETA → collect outputs
+#   3. Compare outputs using the configured comparison mode
+#
+# Set pipeline.comparisonMode to STRICT | STRUCTURAL | LENIENT
+
+engine: ETL
+parallel: true
+
+stages:
+  - name: esm2psm
+    enabled: true
+  - name: psm2asm
+    enabled: true
+  - name: psm2measure
+    enabled: true
+  - name: asm2rdbms
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true
+  - name: rdbms2liquibase
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true
+
+# No generators in comparison mode — comparing transformation outputs only
+generators: []
+
+# Metrics collection aids in detecting performance regressions
+metrics:
+  enabled: true
+  outputFile: ${project.build.directory}/comparison-metrics.json

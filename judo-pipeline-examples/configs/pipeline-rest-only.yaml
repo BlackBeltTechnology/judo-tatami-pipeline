@@ -1,0 +1,52 @@
+# pipeline-rest-only.yaml
+# REST-only pipeline — runs all backend transformation stages.
+# Generates JAX-RS server stubs and REST-Assured test clients.
+# No UI generation.
+
+engine: ZETA
+parallel: true
+
+stages:
+  - name: esm2psm
+    enabled: true
+  - name: psm2asm
+    enabled: true
+  - name: psm2measure
+    enabled: true
+  - name: asm2rdbms
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true
+      - name: postgresql
+        enabled: true
+  - name: rdbms2liquibase
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true
+      - name: postgresql
+        enabled: true
+  - name: asm2keycloak
+    enabled: true
+  - name: asm2script
+    enabled: true
+  - name: script2operation
+    enabled: true
+
+  # UI stages explicitly disabled
+  - name: esm2ui
+    enabled: false
+  - name: jsl2ui
+    enabled: false
+
+generators:
+  - template: judo-psm-generator-sdk-core
+    engine: sdk
+    targetDirectory: ${project.build.directory}/generated-sources/sdk
+  - template: judo-psm-generator-jaxrs
+    engine: sdk
+    targetDirectory: ${project.build.directory}/generated-sources/jaxrs
+  - template: judo-psm-generator-restassured
+    engine: sdk
+    targetDirectory: ${project.build.directory}/generated-test-sources/restassured

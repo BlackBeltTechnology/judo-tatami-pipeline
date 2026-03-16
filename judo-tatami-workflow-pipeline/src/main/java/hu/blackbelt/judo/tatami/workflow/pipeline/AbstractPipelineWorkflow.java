@@ -1,0 +1,316 @@
+package hu.blackbelt.judo.tatami.workflow.pipeline;
+
+/*-
+ * #%L
+ * Judo :: Tatami :: Workflow Pipeline
+ * %%
+ * Copyright (C) 2018 - 2023 BlackBelt Technology
+ * %%
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0.
+ *
+ * This Source Code may also be made available under the following Secondary
+ * Licenses when the conditions for such availability set forth in the Eclipse
+ * Public License, v. 2.0 are satisfied: GNU General Public License, version 2
+ * with the GNU Classpath Exception which is
+ * available at https://www.gnu.org/software/classpath/license.html.
+ *
+ * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0
+ * #L%
+ */
+
+import hu.blackbelt.judo.meta.esm.runtime.EsmModel;
+import hu.blackbelt.judo.meta.psm.runtime.PsmModel;
+import hu.blackbelt.judo.tatami.asm2expression.Asm2ExpressionWork;
+import hu.blackbelt.judo.tatami.asm2keycloak.Asm2KeycloakWork;
+import hu.blackbelt.judo.tatami.asm2rdbms.Asm2RdbmsWork;
+import hu.blackbelt.judo.tatami.asm2script.Asm2ScriptWork;
+import hu.blackbelt.judo.tatami.core.workflow.engine.WorkFlowEngine;
+import hu.blackbelt.judo.tatami.core.workflow.flow.WorkFlow;
+import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
+import hu.blackbelt.judo.tatami.core.workflow.work.Work;
+import hu.blackbelt.judo.tatami.core.workflow.work.WorkReport;
+import hu.blackbelt.judo.tatami.core.workflow.work.WorkStatus;
+import hu.blackbelt.judo.tatami.esm2psm.Esm2PsmWork;
+import hu.blackbelt.judo.tatami.psm2asm.Psm2AsmWork;
+import hu.blackbelt.judo.tatami.psm2measure.Psm2MeasureWork;
+import hu.blackbelt.judo.tatami.rdbms2liquibase.Rdbms2LiquibaseWork;
+import hu.blackbelt.judo.tatami.script2operation.Script2OperationWork;
+import hu.blackbelt.judo.tatami.workflow.DefaultWorkflowMetricsCollector;
+import hu.blackbelt.judo.tatami.workflow.WorkflowMetrics;
+import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
+
+import java.net.URI;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static hu.blackbelt.judo.tatami.core.workflow.engine.WorkFlowEngineBuilder.aNewWorkFlowEngine;
+import static hu.blackbelt.judo.tatami.core.workflow.flow.ParallelFlow.Builder.aNewParallelFlow;
+import static hu.blackbelt.judo.tatami.core.workflow.flow.SequentialFlow.Builder.aNewSequentialFlow;
+
+/**
+ * Abstract base class for pipeline workflows.
+ * <p>
+ * Handles model loading, stage ordering (sequential/parallel), and parameter management.
+ * Work classes read engine-specific parameters from the {@link TransformationContext}, so each
+ * concrete pipeline overrides {@link #setupWorkParameters()} to put the right parameter objects
+ * into the context before the workflow starts.
+ *
+ * <p>For Work classes with separate ETL/Zeta implementations (Pattern B — e.g.
+ * {@code PsmValidationWork} vs {@code PsmValidationZetaWork}), concrete pipelines override the
+ * corresponding abstract factory method.
+ *
+ * <p>Two implementations exist:
+ * <ul>
+ *   <li>{@link EpsilonPipelineWorkflow} — ETL transformations + EVL validations</li>
+ *   <li>{@link ZetaPipelineWorkflow} — Zeta transformations + Zeta validations</li>
+ * </ul>
+ */
+@Slf4j
+public abstract class AbstractPipelineWorkflow {
+
+    @Getter
+    protected final TransformationContext transformationContext;
+
+    @Getter
+    protected final PipelineParameters parameters;
+
+    @Getter
+    protected final WorkflowMetrics metrics;
+
+    protected AbstractPipelineWorkflow(PipelineParameters parameters) {
+        this.parameters = parameters;
+        this.transformationContext = new TransformationContext(null);
+        this.metrics = parameters.getEnableMetrics() ? new DefaultWorkflowMetricsCollector() : null;
+    }
+
+    // -------------------------------------------------------------------------
+    // Model loading helpers (shared)
+    // -------------------------------------------------------------------------
+
+    protected void loadEsmModel(EsmModel esmModel, URI esmModelSourceURI) {
+        if (esmModel != null) {
+            transformationContext.put(esmModel);
+        } else if (esmModelSourceURI != null) {
+            try {
+                transformationContext.put(EsmModel.loadEsmModel(
+                        EsmModel.LoadArguments.esmLoadArgumentsBuilder()
+                                .inputStream(esmModelSourceURI.toURL().openStream())
+                                .build()));
+            } catch (Exception e) {
+                throw new IllegalStateException("Cannot load ESM model from " + esmModelSourceURI, e);
+            }
+        }
+    }
+
+    protected void loadPsmModel(PsmModel psmModel, URI psmModelSourceURI) {
+        if (psmModel != null) {
+            transformationContext.put(psmModel);
+        } else if (psmModelSourceURI != null) {
+            try {
+                transformationContext.put(PsmModel.loadPsmModel(
+                        PsmModel.LoadArguments.psmLoadArgumentsBuilder()
+                                .inputStream(psmModelSourceURI.toURL().openStream())
+                                .build()));
+            } catch (Exception e) {
+                throw new IllegalStateException("Cannot load PSM model from " + psmModelSourceURI, e);
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Abstract methods — implemented by concrete pipelines
+    // -------------------------------------------------------------------------
+
+    /**
+     * Put engine-specific work parameter objects into {@link #transformationContext}.
+     * Work classes (Esm2PsmWork, Psm2AsmWork, etc.) read their parameters from the context.
+     */
+    protected abstract void setupWorkParameters();
+
+    /** Pattern B: PSM validation has separate EVL and Zeta classes. */
+    protected abstract Work createPsmValidationWork();
+
+    /** Pattern B: ASM validation has separate EVL and Zeta classes. */
+    protected abstract Work createAsmValidationWork();
+
+    /** Pattern B: Expression-on-ASM validation has separate EVL and Zeta classes. */
+    protected abstract Work createExpressionValidationWork();
+
+    /** Pattern A: ESM validation reads its ValidationMode from context (set by {@link #setupWorkParameters()}). */
+    protected abstract Work createEsmValidationWork();
+
+    // -------------------------------------------------------------------------
+    // Shared factory methods — parameters are read from context by Work classes
+    // -------------------------------------------------------------------------
+
+    protected Work createEsm2PsmWork() {
+        return new Esm2PsmWork(transformationContext).withMetricsCollector(metrics);
+    }
+
+    protected Work createPsm2AsmWork() {
+        return new Psm2AsmWork(transformationContext).withMetricsCollector(metrics);
+    }
+
+    protected Work createPsm2MeasureWork() {
+        return new Psm2MeasureWork(transformationContext).withMetricsCollector(metrics);
+    }
+
+    protected Work createAsm2ExpressionWork() {
+        return new Asm2ExpressionWork(transformationContext).withMetricsCollector(metrics);
+    }
+
+    protected Work createAsm2ScriptWork() {
+        return new Asm2ScriptWork(transformationContext).withMetricsCollector(metrics);
+    }
+
+    protected Work createAsm2KeycloakWork() {
+        return new Asm2KeycloakWork(transformationContext).withMetricsCollector(metrics);
+    }
+
+    protected Work createAsm2RdbmsWork(String dialect) {
+        return new Asm2RdbmsWork(transformationContext, dialect).withMetricsCollector(metrics);
+    }
+
+    protected Work createRdbms2LiquibaseWork(String dialect) {
+        return new Rdbms2LiquibaseWork(transformationContext, dialect).withMetricsCollector(metrics);
+    }
+
+    protected Work createScript2OperationWork() {
+        return new Script2OperationWork(transformationContext).withMetricsCollector(metrics);
+    }
+
+    // -------------------------------------------------------------------------
+    // Pipeline execution
+    // -------------------------------------------------------------------------
+
+    public WorkReport startPipeline() {
+        setupWorkParameters();
+
+        PipelineParameters p = parameters;
+
+        Optional<Work> validateEsmWork = p.getValidateModels()
+                ? Optional.of(createEsmValidationWork())
+                : Optional.empty();
+
+        Optional<Work> validatePsmWork = p.getValidateModels()
+                ? Optional.of(createPsmValidationWork())
+                : Optional.empty();
+
+        Optional<Work> validateAsmWork = p.getValidateModels()
+                ? Optional.of(createAsmValidationWork())
+                : Optional.empty();
+
+        Optional<Work> esm2PsmWork = p.getIgnoreEsm2Psm()
+                ? Optional.empty()
+                : Optional.of(createEsm2PsmWork());
+
+        Optional<Work> psm2AsmWork = p.getIgnorePsm2Asm()
+                ? Optional.empty()
+                : Optional.of(createPsm2AsmWork());
+
+        Optional<Work> psm2MeasureWork = p.getIgnorePsm2Measure()
+                ? Optional.empty()
+                : Optional.of(createPsm2MeasureWork());
+
+        Optional<Work> asm2ExpressionWork = p.getIgnoreAsm2Expression()
+                ? Optional.empty()
+                : Optional.of(createAsm2ExpressionWork());
+
+        Optional<Work> expressionValidationWork = (p.getValidateModels() && !p.getIgnoreAsm2Expression())
+                ? Optional.of(createExpressionValidationWork())
+                : Optional.empty();
+
+        Optional<Work> asm2ScriptWork = p.getIgnoreAsm2Script()
+                ? Optional.empty()
+                : Optional.of(createAsm2ScriptWork());
+
+        Optional<Work> asm2KeycloakWork = p.getIgnoreAsm2Keycloak()
+                ? Optional.empty()
+                : Optional.of(createAsm2KeycloakWork());
+
+        Optional<Work> script2OperationWork = (p.getIgnoreAsm2Script() || p.getIgnoreScript2Operation())
+                ? Optional.empty()
+                : Optional.of(createScript2OperationWork());
+
+        Stream<Optional<Work>> rdbmsWorks = p.getIgnoreAsm2Rdbms()
+                ? Stream.empty()
+                : p.getDialectList().stream().map(dialect -> Optional.of(createAsm2RdbmsWork(dialect)));
+
+        Stream<Optional<Work>> liquibaseWorks = (p.getIgnoreAsm2Rdbms() || p.getIgnoreRdbms2Liquibase())
+                ? Stream.empty()
+                : p.getDialectList().stream().map(dialect -> Optional.of(createRdbms2LiquibaseWork(dialect)));
+
+        WorkFlow workflow;
+
+        if (p.getRunInParallel()) {
+            workflow = aNewSequentialFlow()
+                    .named("Full Pipeline (parallel stages)")
+                    .execute(
+                            Optional.of(aNewParallelFlow()
+                                    .named("Source Validations")
+                                    .execute(Stream.of(validateEsmWork, validatePsmWork))
+                                    .build()),
+                            Optional.of(aNewParallelFlow()
+                                    .named("ESM Transformations")
+                                    .execute(Stream.of(esm2PsmWork))
+                                    .build()),
+                            Optional.of(aNewParallelFlow()
+                                    .named("PSM Transformations")
+                                    .execute(Stream.of(psm2AsmWork, psm2MeasureWork))
+                                    .build()),
+                            Optional.of(aNewParallelFlow()
+                                    .named("ASM Validations")
+                                    .execute(Stream.of(validateAsmWork))
+                                    .build()),
+                            Optional.of(aNewParallelFlow()
+                                    .named("ASM Transformations")
+                                    .execute(Stream.concat(
+                                            Stream.of(asm2ExpressionWork, asm2KeycloakWork, asm2ScriptWork),
+                                            rdbmsWorks))
+                                    .build()),
+                            Optional.of(aNewParallelFlow()
+                                    .named("Expression Validation and RDBMS/Script post-processing")
+                                    .execute(Stream.concat(
+                                            Stream.of(expressionValidationWork, script2OperationWork),
+                                            liquibaseWorks))
+                                    .build())
+                    ).build();
+        } else {
+            workflow = aNewSequentialFlow()
+                    .named("Full Pipeline (sequential)")
+                    .execute(Stream.concat(
+                            Stream.of(validateEsmWork, validatePsmWork,
+                                    esm2PsmWork,
+                                    psm2AsmWork, psm2MeasureWork,
+                                    validateAsmWork,
+                                    asm2ExpressionWork, expressionValidationWork,
+                                    asm2KeycloakWork, asm2ScriptWork,
+                                    script2OperationWork),
+                            Stream.concat(rdbmsWorks, liquibaseWorks)
+                    )).build();
+        }
+
+        WorkFlowEngine engine = aNewWorkFlowEngine().build();
+        WorkReport report = engine.run(workflow);
+
+        if (report.getStatus() == WorkStatus.FAILED) {
+            throw new IllegalStateException("Pipeline failed", report.getError());
+        }
+
+        if (p.getEnableMetrics() && metrics != null) {
+            int maxWidth = metrics.getExecutionTimes().keySet().stream()
+                    .mapToInt(String::length).max().orElse(0);
+            log.info("Pipeline summary: {}", metrics.getExecutionTimes().entrySet().stream()
+                    .map(e -> "\n  - " + e.getKey()
+                            + " ".repeat(maxWidth - e.getKey().length())
+                            + " " + ((double) e.getValue()) / 1000.0 + " s")
+                    .collect(Collectors.joining()));
+        }
+
+        return report;
+    }
+}

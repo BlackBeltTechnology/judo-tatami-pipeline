@@ -1,0 +1,54 @@
+package hu.blackbelt.judo.tatami.workflow;
+
+/*-
+ * #%L
+ * Judo :: Tatami :: Workflow
+ * %%
+ * Copyright (C) 2018 - 2023 BlackBelt Technology
+ * %%
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0.
+ *
+ * This Source Code may also be made available under the following Secondary
+ * Licenses when the conditions for such availability set forth in the Eclipse
+ * Public License, v. 2.0 are satisfied: GNU General Public License, version 2
+ * with the GNU Classpath Exception which is
+ * available at https://www.gnu.org/software/classpath/license.html.
+ *
+ * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0
+ * #L%
+ */
+
+import hu.blackbelt.judo.tatami.core.workflow.work.*;
+
+import java.util.function.Supplier;
+
+public class CheckWork implements Work {
+
+    final Supplier<Boolean> check;
+    final String name;
+
+    CheckWork(Supplier<Boolean> check, String name) {
+        this.check = check;
+        this.name = name;
+    }
+
+    @Override
+    public String getName() {
+        return name;
+    }
+
+    @Override
+    public WorkReport call() {
+        try {
+            if (check.get()) {
+                return new DefaultWorkReport(WorkStatus.COMPLETED);
+            } else {
+                return new DefaultWorkReport(WorkStatus.FAILED);
+            }
+        } catch (Exception e) {
+            return new DefaultWorkReport(WorkStatus.FAILED, e);
+        }
+    }
+}
