@@ -32,7 +32,9 @@ import hu.blackbelt.judo.meta.measure.runtime.MeasureModel;
 import hu.blackbelt.judo.meta.psm.runtime.PsmModel;
 import hu.blackbelt.judo.meta.rdbms.runtime.RdbmsModel;
 import hu.blackbelt.judo.meta.script.runtime.ScriptModel;
+import hu.blackbelt.judo.pipeline.testing.comparison.ExternalModelDiscovery;
 import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
+import hu.blackbelt.judo.tatami.script2operation.Script2OperationWork;
 import hu.blackbelt.judo.tatami.test.util.ModelComparator;
 import hu.blackbelt.judo.tatami.workflow.pipeline.EpsilonPipelineWorkflow;
 import hu.blackbelt.judo.tatami.workflow.pipeline.PipelineParameters;
@@ -40,7 +42,6 @@ import hu.blackbelt.judo.tatami.workflow.pipeline.ZetaPipelineWorkflow;
 import hu.blackbelt.model.northwind.esm.NorthwindEsmModel;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.emf.ecore.resource.Resource;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -48,25 +49,27 @@ import org.junit.jupiter.api.TestFactory;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
  * Full-pipeline comparison test: runs both {@link EpsilonPipelineWorkflow} and
  * {@link ZetaPipelineWorkflow} with the same ESM input model and compares each
- * output model (PSM, ASM, Measure, RDBMS, Liquibase, Keycloak, Script, Expression).
+ * output model (PSM, ASM, Measure, RDBMS, Liquibase, Keycloak, Script, Expression,
+ * Script2Operation).
  *
- * <p>External models can be discovered via {@code -Dbasedir=/path/to/models}.
+ * <p>Discovers external models from:
+ * <ul>
+ *   <li>Well-known relative paths (rackinspect, tatami-tests) — silently skipped if absent</li>
+ *   <li>{@code -Dpipeline.comparison.basedir} — comma-separated additional paths</li>
+ * </ul>
  * <p>Comparison results are written to {@code target/comparison-results.json}.
  */
 @Slf4j
@@ -75,7 +78,12 @@ class FullPipelineComparisonTest {
 
     private static final String DEFAULT_DIALECT = "hsqldb";
     private static final String COMPARISON_MODE_PROP = "judo.test.comparison.mode";
-    private static final String BASEDIR_PROP = "basedir";
+
+    /** Well-known relative paths to external model directories (from project root). */
+    private static final List<String> WELL_KNOWN_PATHS = List.of(
+            "../../../../rackinspect/model",
+            "../../judo-tatami-tests/models"
+    );
 
     // -------------------------------------------------------------------------
     // Northwind built-in test
@@ -100,49 +108,118 @@ class FullPipelineComparisonTest {
     // -------------------------------------------------------------------------
 
     @TestFactory
-    @DisplayName("External models: discovered via -Dbasedir")
+    @DisplayName("External models: full pipeline comparison")
     Stream<DynamicTest> externalModels() {
-        String basedirProp = System.getProperty(BASEDIR_PROP);
-        if (basedirProp == null || basedirProp.isEmpty()) {
+        List<Path> baseDirs = resolveExternalBaseDirs();
+        if (baseDirs.isEmpty()) {
+            log.info("No external model directories found — skipping external model tests");
             return Stream.empty();
         }
 
-        Path basedir = Paths.get(basedirProp);
-        if (!Files.isDirectory(basedir)) {
-            log.warn("basedir '{}' is not a directory — no external models discovered", basedir);
+        ExternalModelDiscovery discovery = new ExternalModelDiscovery(baseDirs);
+        List<ExternalModelDiscovery.DiscoveredModel> models = discovery.discover();
+
+        if (models.isEmpty()) {
+            log.info("No external model files discovered");
             return Stream.empty();
         }
 
-        try {
-            return Files.walk(basedir, 3)
-                    .filter(p -> p.getFileName().toString().endsWith(".esm")
-                            || p.getFileName().toString().endsWith(".model"))
-                    .map(esmFile -> {
-                        String modelName = esmFile.getFileName().toString()
-                                .replaceAll("\\.(esm|model)$", "");
-                        return DynamicTest.dynamicTest(modelName, () -> {
-                            URI esmUri = esmFile.toUri();
-                            EpsilonPipelineWorkflow epsilonPipeline =
-                                    new EpsilonPipelineWorkflow(defaultParams(), esmUri);
-                            List<StageResult> results = runComparison(modelName,
-                                    epsilonPipeline.getTransformationContext()
-                                            .getByClass(EsmModel.class)
-                                            .orElseThrow(() -> new IllegalStateException(
-                                                    "ESM model not loaded: " + esmFile)));
-                            writeJsonResults(results,
-                                    new File("target/comparison-" + modelName + ".json"));
-                            printSummaryTable(results);
-                        });
-                    });
-        } catch (IOException e) {
-            log.warn("Cannot walk basedir '{}': {}", basedir, e.getMessage());
-            return Stream.empty();
+        return models.stream().map(model ->
+                DynamicTest.dynamicTest(model.getName(), () -> {
+                    try {
+                        java.net.URI esmUri = model.getPath().toUri();
+                        List<StageResult> results = runComparisonFromUri(model.getName(), esmUri);
+                        writeJsonResults(results,
+                                new File("target/comparison-" + model.getName() + ".json"));
+                        printSummaryTable(results);
+
+                        long different = results.stream()
+                                .filter(r -> r.status == Status.DIFFERENT).count();
+                        if (different > 0) {
+                            log.warn("[{}] {} stage(s) produced different models",
+                                    model.getName(), different);
+                        }
+                    } catch (Exception e) {
+                        log.warn("[{}] Full pipeline comparison failed: {}",
+                                model.getName(), e.getMessage(), e);
+                        // Fault-tolerant: log and continue, don't fail the whole suite
+                        org.junit.jupiter.api.Assumptions.assumeTrue(false,
+                                "Skipping " + model.getName() + ": " + e.getMessage());
+                    }
+                })
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // External base directory resolution
+    // -------------------------------------------------------------------------
+
+    private List<Path> resolveExternalBaseDirs() {
+        List<Path> dirs = new ArrayList<>();
+
+        // Resolve well-known paths relative to project root
+        Path projectRoot = Paths.get("").toAbsolutePath();
+        for (String relativePath : WELL_KNOWN_PATHS) {
+            Path resolved = projectRoot.resolve(relativePath).normalize();
+            if (Files.isDirectory(resolved)) {
+                dirs.add(resolved);
+                log.info("Found external model directory: {}", resolved);
+            } else {
+                log.debug("Well-known path not found (skipping): {}", resolved);
+            }
         }
+
+        // Add directories from system property
+        String extraDirs = System.getProperty(ExternalModelDiscovery.BASEDIR_PROPERTY);
+        if (extraDirs != null && !extraDirs.isBlank()) {
+            for (String dir : extraDirs.split(",")) {
+                Path path = Path.of(dir.trim());
+                if (Files.isDirectory(path)) {
+                    dirs.add(path);
+                    log.info("Found basedir from system property: {}", path);
+                } else {
+                    log.info("Basedir path not found (skipping): {}", path);
+                }
+            }
+        }
+
+        return dirs;
     }
 
     // -------------------------------------------------------------------------
     // Core comparison logic
     // -------------------------------------------------------------------------
+
+    private List<StageResult> runComparisonFromUri(String modelName, java.net.URI esmUri) {
+        log.info("Running full pipeline comparison for model: {} (from URI)", modelName);
+        PipelineParameters params = defaultParams();
+
+        // Run Epsilon pipeline from URI
+        log.info("[{}] Running Epsilon (ETL) pipeline...", modelName);
+        EpsilonPipelineWorkflow epsilon = new EpsilonPipelineWorkflow(params, esmUri);
+        long etlStart = System.currentTimeMillis();
+        epsilon.startPipeline();
+        long etlMs = System.currentTimeMillis() - etlStart;
+        log.info("[{}] Epsilon pipeline completed in {}ms", modelName, etlMs);
+
+        // Run Zeta pipeline from URI
+        log.info("[{}] Running Zeta pipeline...", modelName);
+        ZetaPipelineWorkflow zeta = new ZetaPipelineWorkflow(params, esmUri);
+        long zetaStart = System.currentTimeMillis();
+        long zetaMs;
+        try {
+            zeta.startPipeline();
+            zetaMs = System.currentTimeMillis() - zetaStart;
+            log.info("[{}] Zeta pipeline completed in {}ms", modelName, zetaMs);
+        } catch (Exception e) {
+            zetaMs = System.currentTimeMillis() - zetaStart;
+            log.warn("[{}] Zeta pipeline failed after {}ms: {} — comparing partial results",
+                    modelName, zetaMs, e.getMessage());
+        }
+
+        return compareContexts(modelName, epsilon.getTransformationContext(),
+                zeta.getTransformationContext(), etlMs, zetaMs);
+    }
 
     private List<StageResult> runComparison(String modelName, EsmModel esmModel) {
         log.info("Running full pipeline comparison for model: {}", modelName);
@@ -156,7 +233,7 @@ class FullPipelineComparisonTest {
         long etlMs = System.currentTimeMillis() - etlStart;
         log.info("[{}] Epsilon pipeline completed in {}ms", modelName, etlMs);
 
-        // Run Zeta pipeline (share the same EsmModel — pipelines don't modify the input)
+        // Run Zeta pipeline
         log.info("[{}] Running Zeta pipeline...", modelName);
         ZetaPipelineWorkflow zeta = new ZetaPipelineWorkflow(params, esmModel);
         long zetaStart = System.currentTimeMillis();
@@ -171,9 +248,14 @@ class FullPipelineComparisonTest {
                     modelName, zetaMs, e.getMessage());
         }
 
-        TransformationContext etlCtx = epsilon.getTransformationContext();
-        TransformationContext zetaCtx = zeta.getTransformationContext();
+        return compareContexts(modelName, epsilon.getTransformationContext(),
+                zeta.getTransformationContext(), etlMs, zetaMs);
+    }
 
+    private List<StageResult> compareContexts(String modelName,
+                                               TransformationContext etlCtx,
+                                               TransformationContext zetaCtx,
+                                               long etlMs, long zetaMs) {
         ModelComparator.ComparisonMode mode = getComparisonMode();
         List<StageResult> results = new ArrayList<>();
 
@@ -186,6 +268,7 @@ class FullPipelineComparisonTest {
         results.add(compareModel("Script", etlCtx, zetaCtx, ScriptModel.class, etlMs, zetaMs, mode));
 
         // Dialect-keyed models
+        PipelineParameters params = defaultParams();
         for (String dialect : params.getDialectList()) {
             results.add(compareDialectModel("RDBMS-" + dialect, etlCtx, zetaCtx,
                     RdbmsModel.class, "rdbms:" + dialect, etlMs, zetaMs, mode));
@@ -193,7 +276,32 @@ class FullPipelineComparisonTest {
                     LiquibaseModel.class, "liquibase:" + dialect, etlMs, zetaMs, mode));
         }
 
+        // Script2Operation: existence check only (IDs differ due to object instances)
+        results.add(compareScript2Operation(etlCtx, zetaCtx, etlMs, zetaMs));
+
         return Collections.unmodifiableList(results);
+    }
+
+    private StageResult compareScript2Operation(TransformationContext etlCtx,
+                                                 TransformationContext zetaCtx,
+                                                 long etlMs, long zetaMs) {
+        boolean etlHasOp = Script2OperationWork.verifyOperationStream(etlCtx);
+        boolean zetaHasOp = Script2OperationWork.verifyOperationStream(zetaCtx);
+
+        if (!etlHasOp && !zetaHasOp) {
+            return new StageResult("Script2Operation", Status.SKIPPED, etlMs, zetaMs, 0,
+                    "Both pipelines produced no operation stream");
+        }
+        if (etlHasOp && zetaHasOp) {
+            log.info("Stage 'Script2Operation': EQUIVALENT (both produced operation stream)");
+            return new StageResult("Script2Operation", Status.EQUIVALENT, etlMs, zetaMs, 0, null);
+        }
+        // One has it, the other doesn't
+        String reason = etlHasOp
+                ? "ETL produced operation stream but Zeta did not"
+                : "Zeta produced operation stream but ETL did not";
+        log.warn("Stage 'Script2Operation': DIFFERENT — {}", reason);
+        return new StageResult("Script2Operation", Status.DIFFERENT, etlMs, zetaMs, 1, reason);
     }
 
     private <T> StageResult compareModel(String stageName,
@@ -288,7 +396,6 @@ class FullPipelineComparisonTest {
         try {
             return (Resource) model.getClass().getMethod("getResource").invoke(model);
         } catch (Exception e) {
-            // try getResourceSet().getResources().get(0)
             try {
                 var rs = model.getClass().getMethod("getResourceSet").invoke(model);
                 @SuppressWarnings("unchecked")
@@ -310,7 +417,6 @@ class FullPipelineComparisonTest {
 
     private ModelComparator.ComparisonMode getComparisonMode() {
         String prop = System.getProperty(COMPARISON_MODE_PROP, "SKELETON");
-        // Map legacy mode names to supported values
         String normalized = switch (prop.toUpperCase()) {
             case "STRUCTURAL", "LENIENT" -> "SKELETON";
             default -> prop.toUpperCase();

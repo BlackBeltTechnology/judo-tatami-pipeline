@@ -9,7 +9,7 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xs
   
   <artifactId>judo-tatami-workflow</artifactId>
   <packaging>bundle</packaging>
-  <name>Judo :: Tatami :: Workflow</name>
+  <name>JUDO Pipeline Workflow</name>
   
   <build>  
         <plugins>
