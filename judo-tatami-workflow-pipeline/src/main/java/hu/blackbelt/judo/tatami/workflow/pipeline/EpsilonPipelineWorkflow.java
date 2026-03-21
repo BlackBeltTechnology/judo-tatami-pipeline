@@ -37,6 +37,7 @@ import static hu.blackbelt.judo.tatami.asm2rdbms.Asm2RdbmsWork.Asm2RdbmsWorkPara
 import static hu.blackbelt.judo.tatami.asm2script.Asm2ScriptWork.Asm2ScriptWorkParameter.asm2ScriptWorkParameter;
 import static hu.blackbelt.judo.tatami.esm.validation.EsmValidationWork.EsmValidationWorkParameter.esmValidationWorkParameter;
 import static hu.blackbelt.judo.tatami.esm2psm.Esm2PsmWork.Esm2PsmWorkParameter.esm2PsmWorkParameter;
+import static hu.blackbelt.judo.tatami.esm2ui.Esm2UiWork.Esm2UiWorkParameter.esm2UiWorkParameter;
 import static hu.blackbelt.judo.tatami.psm2asm.Psm2AsmWork.Psm2AsmWorkParameter.psm2AsmWorkParameter;
 import static hu.blackbelt.judo.tatami.psm2measure.Psm2MeasureWork.Psm2MeasureWorkParameter.psm2MeasureWorkParameter;
 import static hu.blackbelt.judo.tatami.rdbms2liquibase.Rdbms2LiquibaseWork.Rdbms2LiquibaseWorkParameter.rdbms2LiquibaseWorkParameter;
@@ -78,6 +79,11 @@ public class EpsilonPipelineWorkflow extends AbstractPipelineWorkflow {
                 .generateBehaviours(p.isGenerateBehaviours())
                 .generateTransferObjectTypes(p.isGenerateTransferObjectTypes())
                 .generateDefaultTransferObjectTypes(p.isGenerateDefaultTransferObjectTypes())
+                .build());
+        transformationContext.put(esm2UiWorkParameter()
+                .transformationMode(hu.blackbelt.judo.tatami.esm2ui.TransformationMode.ETL)
+                .useCache(p.getUseCache())
+                .parallel(p.getRunInParallel())
                 .build());
         transformationContext.put(psm2AsmWorkParameter()
                 .transformationMode(TransformationMode.ETL)

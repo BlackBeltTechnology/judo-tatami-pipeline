@@ -32,6 +32,7 @@ import hu.blackbelt.judo.meta.measure.runtime.MeasureModel;
 import hu.blackbelt.judo.meta.psm.runtime.PsmModel;
 import hu.blackbelt.judo.meta.rdbms.runtime.RdbmsModel;
 import hu.blackbelt.judo.meta.script.runtime.ScriptModel;
+import hu.blackbelt.judo.meta.ui.runtime.UiModel;
 import hu.blackbelt.judo.pipeline.testing.comparison.ExternalModelDiscovery;
 import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
 import hu.blackbelt.judo.tatami.script2operation.Script2OperationWork;
@@ -47,6 +48,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
+import hu.blackbelt.judo.tatami.workflow.WorkflowMetrics;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -56,6 +58,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -97,7 +100,9 @@ class FullPipelineComparisonTest {
         writeJsonResults(results, new File("target/comparison-results.json"));
         printSummaryTable(results);
 
-        long different = results.stream().filter(r -> r.status == Status.DIFFERENT).count();
+        long different = results.stream()
+                .filter(r -> !"__PIPELINE_TOTAL__".equals(r.stageName))
+                .filter(r -> r.status == Status.DIFFERENT).count();
         if (different > 0) {
             log.warn("{} stage(s) produced different models between Epsilon and Zeta pipelines", different);
         }
@@ -134,6 +139,7 @@ class FullPipelineComparisonTest {
                         printSummaryTable(results);
 
                         long different = results.stream()
+                                .filter(r -> !"__PIPELINE_TOTAL__".equals(r.stageName))
                                 .filter(r -> r.status == Status.DIFFERENT).count();
                         if (different > 0) {
                             log.warn("[{}] {} stage(s) produced different models",
@@ -218,7 +224,8 @@ class FullPipelineComparisonTest {
         }
 
         return compareContexts(modelName, epsilon.getTransformationContext(),
-                zeta.getTransformationContext(), etlMs, zetaMs);
+                zeta.getTransformationContext(), etlMs, zetaMs,
+                epsilon.getMetrics(), zeta.getMetrics());
     }
 
     private List<StageResult> runComparison(String modelName, EsmModel esmModel) {
@@ -249,67 +256,111 @@ class FullPipelineComparisonTest {
         }
 
         return compareContexts(modelName, epsilon.getTransformationContext(),
-                zeta.getTransformationContext(), etlMs, zetaMs);
+                zeta.getTransformationContext(), etlMs, zetaMs,
+                epsilon.getMetrics(), zeta.getMetrics());
+    }
+
+    /**
+     * Stage name → Work class simple name mapping for metrics lookup.
+     * The MetricsCollector keys are {@code getClass().getSimpleName()} of each Work class.
+     */
+    private static final Map<String, String> STAGE_TO_WORK_NAME = Map.ofEntries(
+            Map.entry("PSM", "Esm2PsmWork"),
+            Map.entry("ASM", "Psm2AsmWork"),
+            Map.entry("Measure", "Psm2MeasureWork"),
+            Map.entry("Expression", "Asm2ExpressionWork"),
+            Map.entry("Keycloak", "Asm2KeycloakWork"),
+            Map.entry("Script", "Asm2ScriptWork"),
+            Map.entry("UI", "Esm2UiWork"),
+            Map.entry("Script2Operation", "Script2OperationWork")
+    );
+
+    /** Returns the per-stage metric key for dialect-keyed stages like RDBMS-hsqldb. */
+    private static String dialectWorkName(String stageName) {
+        if (stageName.startsWith("RDBMS-")) return "Asm2RdbmsWork";
+        if (stageName.startsWith("Liquibase-")) return "Rdbms2LiquibaseWork";
+        return stageName;
+    }
+
+    private static long lookupStageTime(WorkflowMetrics metrics, String stageName) {
+        if (metrics == null) return -1;
+        Map<String, Long> times = metrics.getExecutionTimes();
+        String workName = STAGE_TO_WORK_NAME.getOrDefault(stageName, dialectWorkName(stageName));
+        return times.getOrDefault(workName, -1L);
     }
 
     private List<StageResult> compareContexts(String modelName,
                                                TransformationContext etlCtx,
                                                TransformationContext zetaCtx,
-                                               long etlMs, long zetaMs) {
+                                               long etlTotalMs, long zetaTotalMs,
+                                               WorkflowMetrics etlMetrics,
+                                               WorkflowMetrics zetaMetrics) {
         ModelComparator.ComparisonMode mode = getComparisonMode();
         List<StageResult> results = new ArrayList<>();
 
         // Compare each output model
-        results.add(compareModel("PSM", etlCtx, zetaCtx, PsmModel.class, etlMs, zetaMs, mode));
-        results.add(compareModel("ASM", etlCtx, zetaCtx, AsmModel.class, etlMs, zetaMs, mode));
-        results.add(compareModel("Measure", etlCtx, zetaCtx, MeasureModel.class, etlMs, zetaMs, mode));
-        results.add(compareModel("Expression", etlCtx, zetaCtx, ExpressionModel.class, etlMs, zetaMs, mode));
-        results.add(compareModel("Keycloak", etlCtx, zetaCtx, KeycloakModel.class, etlMs, zetaMs, mode));
-        results.add(compareModel("Script", etlCtx, zetaCtx, ScriptModel.class, etlMs, zetaMs, mode));
+        results.add(compareModel("PSM", etlCtx, zetaCtx, PsmModel.class, etlMetrics, zetaMetrics, mode));
+        results.add(compareModel("ASM", etlCtx, zetaCtx, AsmModel.class, etlMetrics, zetaMetrics, mode));
+        results.add(compareModel("Measure", etlCtx, zetaCtx, MeasureModel.class, etlMetrics, zetaMetrics, mode));
+        results.add(compareModel("Expression", etlCtx, zetaCtx, ExpressionModel.class, etlMetrics, zetaMetrics, mode));
+        results.add(compareModel("Keycloak", etlCtx, zetaCtx, KeycloakModel.class, etlMetrics, zetaMetrics, mode));
+        results.add(compareModel("Script", etlCtx, zetaCtx, ScriptModel.class, etlMetrics, zetaMetrics, mode));
+        results.add(compareModel("UI", etlCtx, zetaCtx, UiModel.class, etlMetrics, zetaMetrics, mode));
 
         // Dialect-keyed models
         PipelineParameters params = defaultParams();
         for (String dialect : params.getDialectList()) {
             results.add(compareDialectModel("RDBMS-" + dialect, etlCtx, zetaCtx,
-                    RdbmsModel.class, "rdbms:" + dialect, etlMs, zetaMs, mode));
+                    RdbmsModel.class, "rdbms:" + dialect, etlMetrics, zetaMetrics, mode));
             results.add(compareDialectModel("Liquibase-" + dialect, etlCtx, zetaCtx,
-                    LiquibaseModel.class, "liquibase:" + dialect, etlMs, zetaMs, mode));
+                    LiquibaseModel.class, "liquibase:" + dialect, etlMetrics, zetaMetrics, mode));
         }
 
         // Script2Operation: existence check only (IDs differ due to object instances)
-        results.add(compareScript2Operation(etlCtx, zetaCtx, etlMs, zetaMs));
+        results.add(compareScript2Operation(etlCtx, zetaCtx, etlMetrics, zetaMetrics));
 
-        return Collections.unmodifiableList(results);
+        return Collections.unmodifiableList(new ArrayList<>(results) {{
+            // Store pipeline totals as a synthetic final entry for the summary
+            add(new StageResult("__PIPELINE_TOTAL__", Status.EQUIVALENT, etlTotalMs, zetaTotalMs, 0, null));
+        }});
     }
 
     private StageResult compareScript2Operation(TransformationContext etlCtx,
                                                  TransformationContext zetaCtx,
-                                                 long etlMs, long zetaMs) {
+                                                 WorkflowMetrics etlMetrics,
+                                                 WorkflowMetrics zetaMetrics) {
+        String stageName = "Script2Operation";
+        long etlMs = lookupStageTime(etlMetrics, stageName);
+        long zetaMs = lookupStageTime(zetaMetrics, stageName);
+
         boolean etlHasOp = Script2OperationWork.verifyOperationStream(etlCtx);
         boolean zetaHasOp = Script2OperationWork.verifyOperationStream(zetaCtx);
 
         if (!etlHasOp && !zetaHasOp) {
-            return new StageResult("Script2Operation", Status.SKIPPED, etlMs, zetaMs, 0,
+            return new StageResult(stageName, Status.SKIPPED, etlMs, zetaMs, 0,
                     "Both pipelines produced no operation stream");
         }
         if (etlHasOp && zetaHasOp) {
-            log.info("Stage 'Script2Operation': EQUIVALENT (both produced operation stream)");
-            return new StageResult("Script2Operation", Status.EQUIVALENT, etlMs, zetaMs, 0, null);
+            log.info("Stage '{}': EQUIVALENT (both produced operation stream)", stageName);
+            return new StageResult(stageName, Status.EQUIVALENT, etlMs, zetaMs, 0, null);
         }
-        // One has it, the other doesn't
         String reason = etlHasOp
                 ? "ETL produced operation stream but Zeta did not"
                 : "Zeta produced operation stream but ETL did not";
-        log.warn("Stage 'Script2Operation': DIFFERENT — {}", reason);
-        return new StageResult("Script2Operation", Status.DIFFERENT, etlMs, zetaMs, 1, reason);
+        log.warn("Stage '{}': DIFFERENT — {}", stageName, reason);
+        return new StageResult(stageName, Status.DIFFERENT, etlMs, zetaMs, 1, reason);
     }
 
     private <T> StageResult compareModel(String stageName,
                                          TransformationContext etlCtx,
                                          TransformationContext zetaCtx,
                                          Class<T> modelClass,
-                                         long etlMs, long zetaMs,
+                                         WorkflowMetrics etlMetrics,
+                                         WorkflowMetrics zetaMetrics,
                                          ModelComparator.ComparisonMode mode) {
+        long etlMs = lookupStageTime(etlMetrics, stageName);
+        long zetaMs = lookupStageTime(zetaMetrics, stageName);
+
         Optional<T> etlModel = etlCtx.getByClass(modelClass);
         Optional<T> zetaModel = zetaCtx.getByClass(modelClass);
 
@@ -334,8 +385,12 @@ class FullPipelineComparisonTest {
                                                  TransformationContext zetaCtx,
                                                  Class<T> modelClass,
                                                  String key,
-                                                 long etlMs, long zetaMs,
+                                                 WorkflowMetrics etlMetrics,
+                                                 WorkflowMetrics zetaMetrics,
                                                  ModelComparator.ComparisonMode mode) {
+        long etlMs = lookupStageTime(etlMetrics, stageName);
+        long zetaMs = lookupStageTime(zetaMetrics, stageName);
+
         Optional<T> etlModel = etlCtx.get(modelClass, key);
         Optional<T> zetaModel = zetaCtx.get(modelClass, key);
 
@@ -434,23 +489,44 @@ class FullPipelineComparisonTest {
     // -------------------------------------------------------------------------
 
     private void printSummaryTable(List<StageResult> results) {
+        // Separate stage results from the synthetic pipeline total entry
+        List<StageResult> stages = results.stream()
+                .filter(r -> !"__PIPELINE_TOTAL__".equals(r.stageName))
+                .toList();
+        StageResult pipelineTotal = results.stream()
+                .filter(r -> "__PIPELINE_TOTAL__".equals(r.stageName))
+                .findFirst().orElse(null);
+
         System.out.printf("%n%-20s %-12s %-12s %-12s %-10s %-10s%n",
                 "Stage", "Result", "ETL Time", "ZETA Time", "Speedup", "Diffs");
         System.out.println("-".repeat(80));
-        for (StageResult r : results) {
-            double speedup = r.zetaMs > 0 ? (double) r.etlMs / r.zetaMs : 0;
+        for (StageResult r : stages) {
+            String etlTime = r.etlMs >= 0 ? r.etlMs + "ms" : "N/A";
+            String zetaTime = r.zetaMs >= 0 ? r.zetaMs + "ms" : "N/A";
+            double speedup = r.etlMs > 0 && r.zetaMs > 0 ? (double) r.etlMs / r.zetaMs : 0;
             System.out.printf("%-20s %-12s %-12s %-12s %-10s %-10d%n",
                     r.stageName, r.status,
-                    r.etlMs + "ms", r.zetaMs + "ms",
-                    r.zetaMs > 0 ? String.format("%.2fx", speedup) : "N/A",
+                    etlTime, zetaTime,
+                    speedup > 0 ? String.format("%.2fx", speedup) : "N/A",
                     r.diffCount);
         }
         System.out.println("-".repeat(80));
-        long equiv = results.stream().filter(r -> r.status == Status.EQUIVALENT).count();
-        long diff = results.stream().filter(r -> r.status == Status.DIFFERENT).count();
-        long skip = results.stream().filter(r -> r.status == Status.SKIPPED).count();
-        System.out.printf("Total: %d | Equivalent: %d | Different: %d | Skipped: %d%n%n",
-                results.size(), equiv, diff, skip);
+        long equiv = stages.stream().filter(r -> r.status == Status.EQUIVALENT).count();
+        long diff = stages.stream().filter(r -> r.status == Status.DIFFERENT).count();
+        long skip = stages.stream().filter(r -> r.status == Status.SKIPPED).count();
+        System.out.printf("Total: %d | Equivalent: %d | Different: %d | Skipped: %d%n",
+                stages.size(), equiv, diff, skip);
+
+        // Global pipeline summary
+        if (pipelineTotal != null) {
+            double totalSpeedup = pipelineTotal.zetaMs > 0
+                    ? (double) pipelineTotal.etlMs / pipelineTotal.zetaMs : 0;
+            System.out.printf("Pipeline Total:  ETL %dms | Zeta %dms | Overall Speedup: %s%n%n",
+                    pipelineTotal.etlMs, pipelineTotal.zetaMs,
+                    totalSpeedup > 0 ? String.format("%.2fx", totalSpeedup) : "N/A");
+        } else {
+            System.out.println();
+        }
     }
 
     private void writeJsonResults(List<StageResult> results, File outputFile) {
@@ -460,18 +536,34 @@ class FullPipelineComparisonTest {
             ObjectNode root = mapper.createObjectNode();
             root.put("timestamp", Instant.now().toString());
             root.put("mode", getComparisonMode().name());
+
+            // Stage results (excluding synthetic pipeline total)
             ArrayNode arr = root.putArray("stages");
             for (StageResult r : results) {
+                if ("__PIPELINE_TOTAL__".equals(r.stageName)) continue;
                 ObjectNode node = arr.addObject();
                 node.put("stage", r.stageName);
                 node.put("status", r.status.name());
                 node.put("etlMs", r.etlMs);
                 node.put("zetaMs", r.zetaMs);
-                double speedup = r.zetaMs > 0 ? (double) r.etlMs / r.zetaMs : 0;
+                double speedup = r.etlMs > 0 && r.zetaMs > 0 ? (double) r.etlMs / r.zetaMs : 0;
                 node.put("speedup", String.format("%.2f", speedup));
                 node.put("differences", r.diffCount);
                 if (r.skipReason != null) node.put("skipReason", r.skipReason);
             }
+
+            // Pipeline totals
+            results.stream()
+                    .filter(r -> "__PIPELINE_TOTAL__".equals(r.stageName))
+                    .findFirst()
+                    .ifPresent(pt -> {
+                        ObjectNode totals = root.putObject("pipelineTotals");
+                        totals.put("etlMs", pt.etlMs);
+                        totals.put("zetaMs", pt.zetaMs);
+                        double speedup = pt.zetaMs > 0 ? (double) pt.etlMs / pt.zetaMs : 0;
+                        totals.put("speedup", String.format("%.2f", speedup));
+                    });
+
             mapper.writerWithDefaultPrettyPrinter().writeValue(outputFile, root);
             log.info("Comparison results written to {}", outputFile.getAbsolutePath());
         } catch (IOException e) {

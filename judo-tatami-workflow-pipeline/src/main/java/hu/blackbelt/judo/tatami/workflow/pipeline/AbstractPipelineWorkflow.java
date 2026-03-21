@@ -33,6 +33,7 @@ import hu.blackbelt.judo.tatami.core.workflow.work.Work;
 import hu.blackbelt.judo.tatami.core.workflow.work.WorkReport;
 import hu.blackbelt.judo.tatami.core.workflow.work.WorkStatus;
 import hu.blackbelt.judo.tatami.esm2psm.Esm2PsmWork;
+import hu.blackbelt.judo.tatami.esm2ui.Esm2UiWork;
 import hu.blackbelt.judo.tatami.psm2asm.Psm2AsmWork;
 import hu.blackbelt.judo.tatami.psm2measure.Psm2MeasureWork;
 import hu.blackbelt.judo.tatami.rdbms2liquibase.Rdbms2LiquibaseWork;
@@ -183,6 +184,10 @@ public abstract class AbstractPipelineWorkflow {
         return new Script2OperationWork(transformationContext).withMetricsCollector(metrics);
     }
 
+    protected Work createEsm2UiWork() {
+        return new Esm2UiWork(transformationContext).withMetricsCollector(metrics);
+    }
+
     // -------------------------------------------------------------------------
     // Pipeline execution
     // -------------------------------------------------------------------------
@@ -236,6 +241,9 @@ public abstract class AbstractPipelineWorkflow {
                 ? Optional.empty()
                 : Optional.of(createScript2OperationWork());
 
+        Optional<Work> esm2UiWork = p.getIgnoreEsm2Ui()
+                ? Optional.empty() : Optional.of(createEsm2UiWork());
+
         Stream<Optional<Work>> rdbmsWorks = p.getIgnoreAsm2Rdbms()
                 ? Stream.empty()
                 : p.getDialectList().stream().map(dialect -> Optional.of(createAsm2RdbmsWork(dialect)));
@@ -256,7 +264,7 @@ public abstract class AbstractPipelineWorkflow {
                                     .build()),
                             Optional.of(aNewParallelFlow()
                                     .named("ESM Transformations")
-                                    .execute(Stream.of(esm2PsmWork))
+                                    .execute(Stream.of(esm2PsmWork, esm2UiWork))
                                     .build()),
                             Optional.of(aNewParallelFlow()
                                     .named("PSM Transformations")
@@ -284,7 +292,7 @@ public abstract class AbstractPipelineWorkflow {
                     .named("Full Pipeline (sequential)")
                     .execute(Stream.concat(
                             Stream.of(validateEsmWork, validatePsmWork,
-                                    esm2PsmWork,
+                                    esm2PsmWork, esm2UiWork,
                                     psm2AsmWork, psm2MeasureWork,
                                     validateAsmWork,
                                     asm2ExpressionWork, expressionValidationWork,

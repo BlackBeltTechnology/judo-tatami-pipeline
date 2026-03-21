@@ -67,6 +67,9 @@ public class PipelineParameters {
     @Builder.Default
     private Boolean ignoreScript2Operation = false;
 
+    @Builder.Default
+    private Boolean ignoreEsm2Ui = false;
+
     // --- RDBMS dialects ---
 
     @NonNull
