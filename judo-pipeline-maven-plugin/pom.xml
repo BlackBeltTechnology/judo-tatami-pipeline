@@ -101,6 +101,33 @@
             <version>${revision}</version>
         </dependency>
 
+        <!-- Pipeline Core (facade implementation) -->
+        <dependency>
+            <groupId>hu.blackbelt.judo.tatami</groupId>
+            <artifactId>judo-pipeline-core</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <!-- Workflow pipeline (ZetaPipelineWorkflow, EpsilonPipelineWorkflow, DefaultWorkflowSave) -->
+        <dependency>
+            <groupId>hu.blackbelt.judo.tatami</groupId>
+            <artifactId>judo-tatami-workflow</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <!-- ESM model runtime for model loading -->
+        <dependency>
+            <groupId>hu.blackbelt.judo.meta</groupId>
+            <artifactId>hu.blackbelt.judo.meta.esm.model</artifactId>
+        </dependency>
+
+        <!-- Archive extraction for mvn: URI sub-path resolution -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+            <version>1.20</version>
+        </dependency>
+
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>

@@ -1,14 +1,15 @@
 
-# JUDO Tatami - Project Documentation
+# JUDO Tatami Pipeline - Project Documentation
 
 ## Project Overview
 
-**Repository:** BlackBeltTechnology/judo-tatami
+**Repository:** BlackBeltTechnology/judo-tatami-pipeline
 **License:** Eclipse Public License 2.0 (EPL-2.0)
 **Java Version:** 21
-**Build System:** Maven 3.9.4+ with OSGi bundles
+**Build System:** Maven 3.9.4+ with wrapper
+**Version:** 1.1.0-SNAPSHOT
 
-This project contains the model transformation pipeline for the JUDO platform. It transforms source models (ESM - Enterprise Service Model, PSM - Platform Specific Model) into target models (ASM, RDBMS, Script, Liquibase, Keycloak, Measure) using both Epsilon ETL (Epsilon Transformation Language) and high-performance Zeta transformations.
+Unified pipeline aggregator for the JUDO platform. Orchestrates all model-to-model transformations, code generation, and validation through a single Maven plugin and Java API. Supports both Epsilon ETL and high-performance Zeta transformation engines.
 
 
 ## Code Instructions
@@ -25,275 +26,401 @@ This project contains the model transformation pipeline for the JUDO platform. I
 ## Directory Structure
 
 ```
-judo-tatami/
-├── judo-tatami-core/                        # Core transformation framework
-├── judo-tatami-common/                      # Common utilities and helpers
+judo-tatami-pipeline/
+├── judo-pipeline-api/                       # Core interfaces, enums, config and result types
+├── judo-pipeline-core/                      # Pipeline execution engine, YAML config loader, adapter wiring
+├── judo-pipeline-maven-plugin/              # Unified Maven plugin (execute, generate, validate, compare, benchmark)
+├── judo-pipeline-generators/                # Generator engine adapters (ESM, PSM, JSL, UI)
+├── judo-pipeline-testing/                   # ETL vs Zeta comparison framework, test utilities
+├── judo-pipeline-performance/               # Benchmarking, synthetic model generation, memory profiling
+├── judo-pipeline-examples/                  # Example pipeline.yaml configurations
+├── judo-pipeline-scripts/                   # Bash helper scripts for comparison and benchmarking
 │
-├── ESM Transformation Pipeline
-│   ├── judo-tatami-esm2psm/                 # ESM to PSM transformation
-│   ├── judo-tatami-esm-validation/          # ESM model validation
-│   └── judo-tatami-expression-esm-validation/ # Expression on ESM validation
+├── Legacy Modules
+│   ├── judo-tatami-workflow-pipeline/                    # Original workflow pipeline implementation
+│   ├── judo-tatami-workflow-pipeline-maven-plugin/       # Original Maven plugin (use judo-pipeline-maven-plugin instead)
+│   └── judo-tatami-workflow-pipeline-maven-plugin-test/  # Tests for the original plugin
 │
-├── PSM Transformation Pipeline
-│   ├── judo-tatami-psm2asm/                 # PSM to ASM transformation
-│   ├── judo-tatami-psm2measure/             # PSM to Measure transformation
-│   ├── judo-tatami-psm-validation/          # PSM model validation
-│   └── judo-tatami-expression-psm-validation/ # Expression on PSM validation
-│
-├── ASM Transformation Pipeline
-│   ├── judo-tatami-asm2rdbms/               # ASM to RDBMS transformation
-│   ├── judo-tatami-asm2expression/          # ASM to Expression transformation
-│   ├── judo-tatami-asm2keycloak/            # ASM to Keycloak transformation
-│   ├── judo-tatami-asm2script/              # ASM to Script transformation
-│   ├── judo-tatami-asm2sdk/                 # ASM to SDK generation
-│   ├── judo-tatami-asm-validation/          # ASM model validation
-│   └── judo-tatami-expression-asm-validation/ # Expression on ASM validation
-│
-├── RDBMS & Script Pipeline
-│   ├── judo-tatami-rdbms2liquibase/         # RDBMS to Liquibase transformation
-│   └── judo-tatami-script2operation/        # Script to Operation transformation
-│
-├── Workflow & Maven Integration
-│   ├── judo-tatami-workflow/                # Workflow orchestration framework
-│   ├── judo-tatami-workflow-osgi/           # Workflow OSGi support
-│   ├── judo-tatami-workflow-maven-plugin/   # Maven plugin for workflows
-│   ├── judo-tatami-workflow-maven-plugin-docs/ # Plugin documentation
-│   └── judo-tatami-workflow-maven-plugin-test/  # Plugin tests
-│
-├── Karaf Runtime & Features
-│   ├── judo-tatami-karaf-features/          # Karaf feature definitions
-│   └── judo-tatami-karaf-kar/               # Karaf KAR archives
-│
-└── openspec/                                # OpenSpec change management
+├── docs/                                    # Architecture, guides, API reference
+├── openspec/                                # OpenSpec change management
+└── run-comparison.sh                        # Comparison helper script
 ```
 
-> **Multi-repo note:** Transformations span 4 separate git repositories:
+> **Multi-repo note:** The actual transformation implementations live in separate repositories. This pipeline aggregator orchestrates them:
 > | Repo | Contains |
 > |------|----------|
-> | `judo-tatami` | Core framework, ESM pipeline, Script pipeline, Karaf |
+> | `judo-tatami-pipeline` | **This repo** — Pipeline orchestration, API, Maven plugin, testing, benchmarking |
+> | `judo-tatami` | Core framework, ESM pipeline, Script pipeline |
 > | `judo-tatami-base` | PSM/ASM pipeline (main backend platform) |
 > | `judo-tatami-client` | UI/client pipeline (ESM→UI) |
 > | `judo-tatami-jsl` | JSL language front-end (JSL→PSM, JSL→UI) |
 
-### UI/Client Pipeline (`judo-tatami-client`)
+## Module Details
+
+### `judo-pipeline-api`
+
+Defines the stable public API. All other modules depend on this.
+
+Key types:
+- `TransformationEngine` — `ETL` | `ZETA`
+- `PipelineStage` — `ESM2PSM` | `PSM2ASM` | `ASM2RDBMS` | ... | `JSL2UI`
+- `PipelineStatus` — `SUCCESS` | `PARTIAL` | `FAILED`
+- `ComparisonMode` — `STRICT` | `STRUCTURAL` | `LENIENT`
+- `ErrorCategory` — `CONFIG` | `MODEL` | `TRANSFORMATION` | `GENERATOR`
+- `PipelineConfig`, `StageConfig`, `GeneratorConfig`, `DialectConfig` — configuration model
+- `PipelineResult`, `ExecutionResult`, `ExecutionMetrics` — result types
+- `GeneratorAdapter` — SPI interface for code generators
+- `DiscriminatorContext` variants — `EsmDiscriminatorContext`, `PsmDiscriminatorContext`, `JslDiscriminatorContext`, `UiDiscriminatorContext`
+- `PipelineAggregator`, `PipelineAggregatorImpl` — pipeline execution interface and default implementation
+- `YamlConfigLoader`, `ConfigValidator`, `DiscriminatorEvaluator` — config processing
+
+### `judo-pipeline-core`
+
+Pipeline execution engine (currently empty — classes live in `judo-pipeline-api`).
+
+### `judo-pipeline-maven-plugin`
+
+Maven Mojo classes:
+- `PipelineMojo` — goal: `pipeline:execute`
+- `GenerateMojo` — goal: `pipeline:generate`
+- `ValidateMojo` — goal: `pipeline:validate`
+- `CompareMojo` — goal: `pipeline:compare`
+- `BenchmarkMojo` — goal: `pipeline:benchmark`
+- `AggregateMojo` — goal: `pipeline:aggregate`
+
+### `judo-pipeline-generators`
+
+Generator engine adapters:
+- `GeneratorEngineAdapter` — base adapter
+- `EsmGeneratorAdapter`, `PsmGeneratorAdapter`, `JslGeneratorAdapter`, `UiGeneratorAdapter`
+- `TemplateLoader` — template discovery
+
+### `judo-pipeline-testing`
+
+Comparison framework for validating ETL↔Zeta equivalence:
+- `PipelineComparator` — compares ETL and Zeta outputs
+- `ComparisonResult`, `ModelDifference` — comparison results
+- `ExternalModelDiscovery` — scans directories for model files
+
+### `judo-pipeline-performance`
+
+Benchmarking and profiling:
+- `PipelinePerformanceBenchmark` — orchestrates benchmark runs
+- `BenchmarkResult` — single benchmark run result
+- `PerformanceMetricsCollector` — collects time and memory samples
+- `SyntheticModelGenerator`, `ModelSizeProfile` — synthetic model generation
+- `HtmlReportGenerator` — HTML benchmark reports
+
+### `judo-tatami-workflow-pipeline` (Legacy)
+
+Original workflow implementation with ETL/Zeta/Java transformation adapters:
+- `DefaultWorkflow`, `EsmDefaultWorkflow`, `PsmDefaultWorkflow`
+- `EtlTransformationAdapter`, `ZetaTransformationAdapter`, `JavaTransformationAdapter`
+- `EpsilonPipelineWorkflow`, `ZetaPipelineWorkflow`, `AbstractPipelineWorkflow`
+- `WorkflowMetrics`, `DefaultWorkflowMetricsCollector`
+
+## Pipeline Stages
+
+| Stage | Input | Output | Engines |
+|-------|-------|--------|---------|
+| `esm2psm` | ESM | PSM | ETL, Zeta |
+| `jsl2psm` | JSL | PSM | ETL, Zeta |
+| `psm2asm` | PSM | ASM | ETL, Zeta |
+| `psm2measure` | PSM | Measure | ETL |
+| `asm2expression` | ASM | Expression | Java |
+| `asm2keycloak` | ASM | Keycloak | ETL |
+| `asm2script` | ASM | Script | ETL, Zeta |
+| `asm2rdbms` | ASM | RDBMS | ETL, Zeta |
+| `rdbms2liquibase` | RDBMS | Liquibase | ETL, Zeta |
+| `script2operation` | Script | Operation | Java |
+| `esm2ui` | ESM | UI | ETL, Zeta |
+| `jsl2ui` | JSL | UI | ETL, Zeta |
+
+## Transformation Engines
+
+| Engine | Description |
+|--------|-------------|
+| `ETL` | Epsilon Transformation Language — proven, sequential, rule-based |
+| `ZETA` | Judo Zeta Java-native engine — faster (30-45x), supports parallelism |
+| `JAVA` | Pure Java WorkClass-based stages (e.g., asm2expression, script2operation) |
+
+The engine can be set globally in `pipeline.yaml` or overridden per stage. CLI override: `-Dpipeline.engine=ETL`
+
+## Pipeline Configuration (`pipeline.yaml`)
+
+```yaml
+engine: ZETA
+parallel: true
+
+stages:
+  - name: esm2psm
+    enabled: true
+  - name: psm2asm
+    enabled: true
+  - name: asm2rdbms
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true
+      - name: postgresql
+        enabled: true
+  - name: rdbms2liquibase
+    enabled: true
+
+generators:
+  - template: judo-psm-generator-sdk-core
+    engine: sdk
+    targetDirectory: ${project.build.directory}/generated-sources/sdk
+
+validation:
+  enabled: true
+  failOnError: true
+
+metrics:
+  enabled: true
+  outputFile: ${project.build.directory}/pipeline-metrics.json
+```
+
+### Configuration Priority Chain
 
 ```
-judo-tatami-client/
-├── judo-tatami-esm2ui/                       # ESM to UI transformation (ETL + Zeta dual)
-├── judo-tatami-ui-validation/                # UI model validation
-└── judo-tatami-client-workflow/              # Workflow orchestration for client pipeline
+CLI -D params        (highest)
+     ↓
+pipeline.yaml
+     ↓
+pom.xml <configuration>
+     ↓
+Built-in defaults    (lowest)
 ```
 
-### JSL Pipeline (`judo-tatami-jsl`)
+## Data Flow
 
 ```
-judo-tatami-jsl/
-├── judo-tatami-jsl-jsl2psm/                  # JSL to PSM transformation (ETL + Zeta dual)
-├── judo-tatami-jsl-jsl2ui/                   # JSL to UI transformation (ETL + Zeta dual)
-└── judo-tatami-jsl-workflow/                 # Workflow orchestration (full JSL→PSM→ASM→UI pipeline)
-```
-
-## Transformation Pipeline
-
-```
-JSL (Judo Specification Language)
-  ├→ (judo-tatami-jsl-jsl2psm) → PSM (Platform Specific Model)
-  └→ (judo-tatami-jsl-jsl2ui) ──┐
-                                 ▼
-ESM (Enterprise Service Model)  UI Model
-  ├→ (judo-tatami-esm2psm)       └── ui-validation (judo-tatami-ui-validation)
-  │    ↓
-  │   PSM (Platform Specific Model)
-  │    ↓ (judo-tatami-psm2asm)
-  │   ASM (Abstract Semantic Model)
-  │    ├→ (judo-tatami-asm2rdbms) → RDBMS Schema
-  │    │   └→ (judo-tatami-rdbms2liquibase) → Liquibase Changelog
-  │    ├→ (judo-tatami-asm2expression) → Expression Model
-  │    ├→ (judo-tatami-asm2keycloak) → Keycloak Config
-  │    ├→ (judo-tatami-asm2script) → Script Model
-  │    │   └→ (judo-tatami-script2operation) → Operation Implementation
-  │    └→ (judo-tatami-asm2sdk) → SDK Generation
-  │   PSM
-  │    └→ (judo-tatami-psm2measure) → Measure Model
-  │
-  └→ (judo-tatami-esm2ui) → UI Model
-                              └── ui-validation (judo-tatami-ui-validation)
-
-Workflow Orchestration
-  judo-tatami-workflow → coordinates transformation chains
-  judo-tatami-workflow-maven-plugin → Maven integration
-  judo-tatami-jsl-workflow → coordinates full JSL pipeline (PSM+ASM+UI)
-  judo-tatami-client-workflow → coordinates UI/client pipeline
-```
-
-## Transformation Modules
-
-| Module | Source | Target | Technology | Description |
-|--------|--------|--------|------------|-------------|
-| **Core Framework** |
-| judo-tatami-core | - | - | Java | Core transformation framework and infrastructure |
-| judo-tatami-common | - | - | Java | Common utilities, helpers, and shared code |
-| judo-tatami-workflow | - | - | Java | Workflow orchestration framework |
-| **ESM Pipeline** |
-| judo-tatami-esm2psm | ESM | PSM | ETL/Zeta | Transform Enterprise Service Model to Platform Specific Model |
-| judo-tatami-esm-validation | ESM | - | Java | ESM model validation |
-| **PSM Pipeline** |
-| judo-tatami-psm2asm | PSM | ASM | ETL/Zeta | Main transformation from platform model to abstract semantic model |
-| judo-tatami-psm2measure | PSM | Measure | ETL | Extract measurement units and definitions |
-| judo-tatami-psm-validation | PSM | - | Java | PSM model validation |
-| **ASM Pipeline** |
-| judo-tatami-asm2rdbms | ASM | RDBMS | ETL/Zeta | Generate relational database schema |
-| judo-tatami-asm2expression | ASM | Expression | Java | Build expression model (Java-based) |
-| judo-tatami-asm2keycloak | ASM | Keycloak | ETL | Generate Keycloak authentication config |
-| judo-tatami-asm2script | ASM | Script | ETL/Zeta | Generate script model for operations |
-| judo-tatami-asm2sdk | ASM | SDK | Java | Generate SDK artifacts |
-| judo-tatami-asm-validation | ASM | - | Java | ASM model validation |
-| **RDBMS & Script Pipeline** |
-| judo-tatami-rdbms2liquibase | RDBMS | Liquibase | ETL/Zeta | Generate database migration scripts |
-| judo-tatami-script2operation | Script | Operation | Java | Transform script to executable operations |
-| **Expression Validation** |
-| judo-tatami-expression-esm-validation | Expression+ESM | - | Java | Expression validation on ESM |
-| judo-tatami-expression-psm-validation | Expression+PSM | - | Java | Expression validation on PSM |
-| judo-tatami-expression-asm-validation | Expression+ASM | - | Java | Expression validation on ASM |
-| **UI/Client Pipeline** (`judo-tatami-client`) |
-| judo-tatami-esm2ui | ESM | UI | ETL/Zeta | Generate UI model from Enterprise Service Model |
-| judo-tatami-ui-validation | UI | - | Java | UI model validation |
-| **JSL Pipeline** (`judo-tatami-jsl`) |
-| judo-tatami-jsl-jsl2psm | JSL | PSM | ETL/Zeta | Transform JSL source model to Platform Specific Model |
-| judo-tatami-jsl-jsl2ui | JSL | UI | ETL/Zeta | Transform JSL source model to UI model |
-
-## ETL File Locations
-
-Each transformation module follows this structure:
-```
-judo-tatami-<source>2<target>/
-├── src/main/epsilon/
-│   └── transformations/
-│       ├── <source>To<Target>.etl   # Main transformation file
-│       ├── modules/                  # Domain-specific transformations
-│       │   ├── <domain1>.etl
-│       │   └── <domain2>.etl
-│       └── utils/                    # Utility functions
-│           └── <utility>.eol
-└── src/test/java/
-    └── hu/blackbelt/judo/tatami/<source>2<target>/
-        ├── <Source>2<Target>Test.java
-        └── <Source>2<Target>WorkTest.java
+┌──────────────┐
+│  pipeline.   │
+│   yaml       │
+└──────┬───────┘
+       │ YamlConfigLoader
+       ▼
+┌──────────────┐    ┌────────────────────────┐
+│ PipelineConfig├───► ConfigValidator         │
+└──────┬───────┘    └────────────────────────┘
+       │ PipelineAggregatorImpl.execute()
+       ▼
+┌──────────────────────────────────────────┐
+│  Stage Loop (ordered by PipelineStage)   │
+│                                          │
+│  for each enabled StageConfig:           │
+│    EtlTransformationAdapter  OR          │
+│    ZetaTransformationAdapter             │
+│    → ExecutionResult                     │
+└─────────────────────┬────────────────────┘
+                      │ (if all stages SUCCESS)
+                      ▼
+┌──────────────────────────────────────────┐
+│  Generator Loop                          │
+│                                          │
+│  for each enabled GeneratorConfig:       │
+│    DiscriminatorEvaluator.evaluate()     │
+│    GeneratorAdapter (via ServiceLoader)  │
+│    → GeneratorResult                     │
+└─────────────────────┬────────────────────┘
+                      │
+                      ▼
+               PipelineResult
+               (status, stages, generators, metrics, errors)
 ```
 
 ## Technology Stack
 
 ### Core Technologies
-- **Epsilon Runtime** 2.8.0 - ETL/EOL model transformation engine
-- **Eclipse Modeling Framework (EMF)** - Metamodel foundation
-- **Apache Felix** 5.1.8 - OSGi bundle plugin
+- **Epsilon Runtime** — ETL/EOL model transformation engine
+- **Judo Zeta** — High-performance Java-native transformation engine
+- **Eclipse Modeling Framework (EMF)** — Metamodel foundation
 
 ### Testing
-- **JUnit 5** - Test framework
-- **Hamcrest** - Assertion library
-- **Mockito** - Mocking framework
+- **JUnit 5** — Test framework
+- **Hamcrest** — Assertion library
+- **Mockito** — Mocking framework
 
 ### Build & Quality
 - **Maven 3.9.4+** with wrapper
-- **JaCoCo** 0.8.12 - Code coverage
-- **Lombok** 1.18.34 - Annotation processing
+- **Lombok** — Annotation processing
 
 ## Key Dependencies
 
 ```xml
-<epsilon-runtime-version>2.8.0.20250820_074004_d018a661_develop</epsilon-runtime-version>
-<judo-tatami-core-version>1.1.4.20250819_223206_e27883c8_develop</judo-tatami-core-version>
-<judo-meta-psm-version>1.3.0.20250919_125549_76114348_develop</judo-meta-psm-version>
-<judo-meta-asm-version>1.1.4.20250820_074844_0c801b69_develop</judo-meta-asm-version>
-<judo-meta-rdbms-version>1.0.2.20250820_074908_e92e146c_develop</judo-meta-rdbms-version>
-<judo-meta-liquibase-version>1.0.2.20250820_074950_9d7b02ff_develop</judo-meta-liquibase-version>
+<epsilon-runtime-version>2.8.0.20251022_112123_14c440b1_develop</epsilon-runtime-version>
+<judo-tatami-core-version>1.1.4-SNAPSHOT</judo-tatami-core-version>
+<judo-tatami-base-version>1.1.6-SNAPSHOT</judo-tatami-base-version>
+<judo-tatami-jsl-version>1.1.4-SNAPSHOT</judo-tatami-jsl-version>
+<judo-tatami-client-version>1.1.0-SNAPSHOT</judo-tatami-client-version>
+<judo-zeta-version>1.0.0-SNAPSHOT</judo-zeta-version>
+<judo-meta-psm-version>1.3.0-SNAPSHOT</judo-meta-psm-version>
+<judo-meta-asm-version>1.1.4-SNAPSHOT</judo-meta-asm-version>
+<judo-meta-esm-version>1.2.0-SNAPSHOT</judo-meta-esm-version>
+<judo-meta-rdbms-version>1.0.2-SNAPSHOT</judo-meta-rdbms-version>
+<judo-meta-liquibase-version>1.0.2-SNAPSHOT</judo-meta-liquibase-version>
+<judo-meta-ui-version>1.1.0-SNAPSHOT</judo-meta-ui-version>
+<judo-meta-script-version>1.0.2-SNAPSHOT</judo-meta-script-version>
+<judo-meta-expression-version>1.0.5-SNAPSHOT</judo-meta-expression-version>
+<judo-meta-keycloak-version>1.0.1-SNAPSHOT</judo-meta-keycloak-version>
+<judo-meta-measure-version>1.0.2-SNAPSHOT</judo-meta-measure-version>
 ```
 
 ## Build Commands
 
 ```bash
-# Standard build
-mvn clean install
-# or with wrapper
-./mvnw clean install
+# Full build (tests excluded by default for speed)
+mvn install -DskipTests
+
+# Build with unit tests
+mvn install
+
+# Build with comparison tests
+mvn test -Dgroups=comparison
+
+# Build with performance tests
+mvn install -Pperformance
 
 # Run tests only
 mvn clean test
 
-# Skip tests
-mvn clean install -DskipTests
-
-# Build with specific profile
-mvn clean install -Pmodules
+# Using wrapper
+./mvnw clean install
 ```
 
 ## Test Files
 
-### PSM2ASM Tests (11 files)
-- `Psm2AsmTest.java` - Main transformation test
-- `Psm2AsmWorkTest.java` - Work class test
-- `Psm2AsmDataTest.java` - Data transformation test
-- `Psm2AsmTypeTest.java` - Type transformation test
-- `Psm2AsmDerivedTest.java` - Derived attribute test
-- `Psm2AsmNamespaceTest.java` - Namespace test
-- `Psm2AsmInheritanceTest.java` - Inheritance test
-- `Psm2AsmAccessPointTest.java` - Access point test
-- `Psm2AsmServiceTest.java` - Service test
-- `OperationTest.java` - Operation test
-- `AccessPointTest.java` - Actor/access point test
+### Pipeline API Tests
+- `PipelineConfigTest.java` — Config model tests
+- `PipelineStatusTest.java` — Status enum tests
+- `PipelineErrorTest.java` — Error model tests
+- `ExecutionResultTest.java`, `ExecutionMetricsTest.java` — Result/metrics tests
+- `DialectConfigTest.java`, `StageConfigTest.java` — Stage configuration tests
+- `GeneratorConfigTest.java`, `GeneratedFileTest.java` — Generator config tests
+- `ValidationConfigTest.java`, `MetricsConfigTest.java` — Validation/metrics config tests
+- `YamlConfigLoaderTest.java` — YAML config parsing tests
+- `ConfigValidatorTest.java`, `ConfigExceptionTest.java` — Config validation tests
+- `DiscriminatorEvaluatorTest.java` — Discriminator expression tests
+- `TransformationEngineTest.java`, `ComparisonModeTest.java` — Enum tests
+- `ErrorCategoryTest.java`, `PipelineStageTest.java` — Enum tests
+- `PipelineAggregatorTest.java`, `PipelineAggregatorImplTest.java` — Core aggregator tests
+- `PipelineResultTest.java` — Result model tests
+- `ConfigurationInheritanceTest.java` — Config inheritance tests
+- Discriminator context tests: `EsmDiscriminatorContextTest.java`, `PsmDiscriminatorContextTest.java`, `JslDiscriminatorContextTest.java`, `UiDiscriminatorContextTest.java`
 
-### Other Module Tests
-- `Psm2MeasureTest.java`, `Psm2MeasureWorkTest.java`
-- `Asm2RdbmsRelationMappingTest.java` and related tests
-- `Rdbms2LiquibaseTest.java`, `Rdbms2LiquibaseContentTest.java`
-- `Asm2KeycloakTest.java`, `Asm2KeycloakWorkTest.java`
-- `Asm2ExpressionTest.java`, `Asm2ExpressionWorkTest.java`
+### Pipeline Generator Tests
+- `GeneratorEngineAdapterTest.java`, `GeneratorAdapterTest.java`, `GeneratorResultTest.java`
+- `EsmGeneratorAdapterTest.java`, `PsmGeneratorAdapterTest.java`, `JslGeneratorAdapterTest.java`
+- `TemplateLoaderTest.java`
 
-## Code Patterns
+### Pipeline Testing (Comparison)
+- `PipelineComparatorTest.java` — Comparator unit tests
+- `FullPipelineComparisonTest.java` — Full pipeline ETL vs Zeta comparison
+- `ScriptOutputValidationTest.java` — JSON output format validation
 
-### Transformation Execution
+### Pipeline Performance
+- `PipelinePerformanceBenchmarkTest.java` — Benchmark orchestration tests
+- `PerformanceMetricsCollectorTest.java` — Metrics collection tests
+- `SyntheticModelGeneratorTest.java`, `ModelSizeProfileTest.java` — Synthetic model tests
 
-```java
-// Execute PSM to ASM transformation
-Psm2AsmTransformationTrace trace = executePsm2AsmTransformation(
-    psm2AsmParameter()
-        .psmModel(psmModel)
-        .asmModel(asmModel)
-);
+### Workflow Pipeline Tests
+- `EsmDefaultWorkflowTest.java`, `PsmDefaultWorkflowTest.java` — Workflow tests
+- `EtlAdapterTest.java`, `ZetaAdapterTest.java`, `JavaAdapterTest.java` — Adapter tests
+- `PipelineIntegrationTest.java` — Integration test
 
-// Access transformation trace
-Map<EObject, List<EObject>> resolvedTrace = trace.getTransformationTrace();
+## ETL-Zeta Model Comparison
+
+The `judo-pipeline-testing` module provides infrastructure for comparing ETL and Zeta transformation outputs.
+
+### PipelineComparator
+
+- **Order-independent comparison** — Collections matched by identifier, not position
+- **Typed difference reporting** — `ModelDifference` with detailed context
+- **Comparison modes**:
+  - `STRICT` — All attributes and references must match exactly
+  - `STRUCTURAL` — Element structure must match, annotation differences tolerated (default)
+  - `LENIENT` — Major structural elements must match, minor differences allowed
+
+### Running Comparison Tests
+
+```bash
+# Run comparison tests
+mvn test -Dgroups=comparison
+
+# Full pipeline comparison
+mvn test -pl judo-pipeline-testing -Dtest=FullPipelineComparisonTest
+
+# Using helper script
+./run-comparison.sh
 ```
 
-### Work Class Pattern
+## Extension Points
 
-```java
-public class Psm2AsmWork {
-    private final PsmModel psmModel;
-    private final AsmModel asmModel;
-    
-    public void execute() {
-        // Execute transformation
-    }
-}
-```
+### Custom Generator Adapters
+
+Register via Java `ServiceLoader`:
+
+1. Implement `hu.blackbelt.judo.pipeline.GeneratorAdapter`
+2. Create `META-INF/services/hu.blackbelt.judo.pipeline.GeneratorAdapter`
+3. List your implementation class name in that file
+4. Add the JAR to the plugin's classpath
+
+## Threading Model
+
+When `parallel: true` (ZETA engine only):
+
+- Stages with no inter-dependencies run concurrently in a `ForkJoinPool`
+- Stages that consume the output of an earlier stage wait for that stage to complete
+- Generator execution is always sequential and runs after all stages complete
+- `PerformanceMetricsCollector` is thread-safe; each stage writes to its own `ExecutionResult`
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [User Guide](docs/user-guide.md) | Getting started, Maven plugin goals, CLI overrides |
+| [API Reference](docs/api-reference.md) | Java API, enums, config classes, SPI interfaces |
+| [Pipeline YAML Reference](docs/pipeline-yaml-reference.md) | Complete `pipeline.yaml` schema |
+| [Architecture](docs/architecture.md) | Module structure, data flow, threading model |
+| [Comparison Guide](docs/comparison-guide.md) | ETL vs Zeta output comparison |
+| [Benchmark Guide](docs/benchmark-guide.md) | Performance benchmarking with synthetic models |
+| [Migration Guide](docs/migration-guide.md) | Migrating from legacy tatami plugins |
+| [Contributing](docs/contributing.md) | TDD guidelines, coding standards, PR checklist |
+| [Debugging Guide](docs/debugging-guide.md) | Common issues and how to fix them |
+| [Transformation Docs](docs/transformation/) | Per-stage transformation rule documentation |
+| [Fix Specs](docs/fix-specs/) | ETL-Zeta difference fix specifications |
+
+## Example Configurations
+
+Located in `judo-pipeline-examples/configs/`:
+- `pipeline-full.yaml` — All stages, generators, validation, and metrics enabled
+- `pipeline-minimal.yaml` — Minimal pipeline configuration
+- `pipeline-comparison.yaml` — ETL vs Zeta comparison setup
+- `pipeline-benchmark.yaml` — Performance benchmarking setup
+- `pipeline-rest-only.yaml` — REST API generation only
+- `pipeline-ui-only.yaml` — UI generation only
 
 ## Related Projects
 
-- **judo-zeta** - High-performance Zeta validation and transformation framework
-- **judo-ng/models** - All metamodel definitions:
-  - **judo-meta-esm** - Enterprise Service Model metamodel
-  - **judo-meta-psm** - Platform Specific Model metamodel
-  - **judo-meta-asm** - Abstract Semantic Model metamodel
-  - **judo-meta-rdbms** - RDBMS metamodel
-  - **judo-meta-script** - Script metamodel
-  - **judo-meta-liquibase** - Liquibase metamodel
-  - **judo-meta-keycloak** - Keycloak metamodel
-  - **judo-meta-measure** - Measure metamodel
-  - **judo-meta-expression** - Expression metamodel (and ESM/PSM/ASM variants)
-- **judo-tatami-client** - UI/client transformation pipeline (ESM→UI, JSL→UI)
-- **judo-tatami-jsl** - JSL language front-end pipeline (JSL→PSM, JSL→UI)
-- **judo-community** - Parent aggregator project
+- **judo-zeta** — High-performance Zeta validation and transformation framework
+- **judo-tatami-core** — Core transformation framework and infrastructure
+- **judo-tatami-base** — PSM/ASM pipeline (psm2asm, asm2rdbms, rdbms2liquibase, etc.)
+- **judo-tatami-client** — UI/client pipeline (esm2ui, ui-validation)
+- **judo-tatami-jsl** — JSL language front-end (jsl2psm, jsl2ui)
+- **judo-ng/models** — All metamodel definitions:
+  - **judo-meta-esm** — Enterprise Service Model metamodel
+  - **judo-meta-psm** — Platform Specific Model metamodel
+  - **judo-meta-asm** — Abstract Semantic Model metamodel
+  - **judo-meta-rdbms** — RDBMS metamodel
+  - **judo-meta-script** — Script metamodel
+  - **judo-meta-liquibase** — Liquibase metamodel
+  - **judo-meta-keycloak** — Keycloak metamodel
+  - **judo-meta-measure** — Measure metamodel
+  - **judo-meta-expression** — Expression metamodel (and ESM/PSM/ASM variants)
+  - **judo-meta-ui** — UI metamodel
+- **judo-community** — Parent aggregator project
 
 ## OpenSpec Usage
 
@@ -302,726 +429,32 @@ This project uses OpenSpec for change management. See `openspec/AGENTS.md` for:
 - Change workflow
 - Spec format conventions
 
-## ETL-Zeta Model Comparison
-
-The project includes infrastructure for comparing ETL and Zeta transformation outputs. This is useful for validating that both transformation engines produce equivalent models.
-
-### ModelComparator
-
-Each transformation module includes a `ModelComparator` utility class that provides:
-- **Order-independent comparison** - Collections matched by identifier, not position
-- **Typed difference reporting** - `MissingElement`, `ExtraElement`, `ValueMismatch`, `TypeMismatch`
-- **Comparison modes**:
-  - `STRICT` - All attributes and references must match exactly
-  - `STRUCTURAL` - Element structure must match, annotation differences tolerated (default)
-  - `LENIENT` - Major structural elements must match, minor differences allowed
-
-### Configuration via System Properties
-
-```bash
-# Enable/disable comparison (default: true)
--Djudo.test.comparison.enabled=true
-
-# Comparison mode (default: STRUCTURAL)
--Djudo.test.comparison.mode=STRICT|STRUCTURAL|LENIENT
-
-# Maximum differences to report (default: 50)
--Djudo.test.comparison.maxDifferences=100
-
-# Output file for diff report (optional)
--Djudo.test.comparison.reportFile=target/comparison-report.txt
-```
-
-### Usage in Tests
-
-```java
-// Assert models are equivalent (uses configured mode)
-ModelComparator.assertEquivalent(expectedModel, actualModel);
-
-// Compare with specific mode
-ModelComparator.assertEquivalent(expectedModel, actualModel, ComparisonMode.STRICT);
-
-// Get detailed comparison result
-ComparisonResult result = ModelComparator.compare(model1, model2);
-if (!result.isEquivalent()) {
-    System.out.println(result.getSummary());
-    System.out.println(result.getDetailedReport());
-}
-
-// Filter differences by type
-List<MissingElement> missing = result.getDifferencesOfType(MissingElement.class);
-```
-
-### Running Comparison Tests
-
-```bash
-# Run with default STRUCTURAL mode
-mvn test -Dtest=Psm2AsmDualTransformationTest
-
-# Run with STRICT mode
-mvn test -Dtest=Psm2AsmDualTransformationTest -Djudo.test.comparison.mode=STRICT
-
-# Disable comparison (skip comparison tests)
-mvn test -Djudo.test.comparison.enabled=false
-```
-
 ## Zeta Transformation Implementation
 
-The project includes a high-performance Zeta-based transformation engine alongside the original ETL engine. Zeta transformations are implemented in Java and provide significant performance improvements (30-45x faster than ETL).
+The actual Zeta transformation rules live in the separate transformation repositories (judo-tatami-base, judo-tatami-client, judo-tatami-jsl). This pipeline project orchestrates their execution. For Zeta rule implementation details, see:
+- `TRANSFORMATION_PATTERNS.md` — Comprehensive ETL-to-Zeta conversion patterns
+- `docs/transformation/` — Per-stage transformation documentation
+- `docs/fix-specs/` — Known ETL-Zeta difference fixes
 
-### Architecture
+### Key Zeta Patterns (Summary)
 
-Each transformation module that supports Zeta has this structure:
-```
-judo-tatami-<source>2<target>/
-├── src/main/java/hu/blackbelt/judo/tatami/<source>2<target>/
-│   ├── <Source>2<Target>Work.java           # Main work class (supports both engines)
-│   └── zeta/
-│       ├── <Source>2<Target>ZetaTransformation.java  # Main Zeta transformation
-│       ├── <Source>2<Target>RuleNames.java           # Rule name constants
-│       ├── <Source>2<Target>Helper.java              # Helper utilities
-│       └── rules/                                     # Rule implementations
-│           ├── NamespaceRules.java
-│           ├── DataRules.java
-│           ├── TransferObjectRules.java
-│           ├── OperationRules.java
-│           ├── DerivedRules.java
-│           └── StaticRules.java
-```
-
-### Rule Implementation Pattern
-
-Zeta rules use annotations to define transformations:
-
-```java
-@TransformRule(name = "CreateMappedTransferObject", description = "Transform MappedTransferObjectType to EClass")
-@Transform(type = MappedTransferObjectType.class)
-@To(type = EClass.class)
-@Greedy
-public TransformFunction<MappedTransferObjectType, EClass> createMappedTransferObject() {
-    return (s, ctx) -> {
-        // Guard condition - return null to skip
-        if (!guardCondition(s)) {
-            return null;
-        }
-        
-        // Create target element
-        EClass t = ctx.createTarget(EClass.class);
-        setId(t, "(psm/" + getId(s) + ")/MappedTransferObject");
-        t.setName(s.getName());
-        
-        // Add to container
-        EPackage pkg = ctx.equivalent(s.eContainer(), EPackage.class);
-        pkg.getEClassifiers().add(t);
-        
-        // Add annotations inline (consolidate related rules)
-        EAnnotation annotation = createAnnotation(
-                "(psm/" + getId(s) + ")/TypeAnnotation",
-                getAnnotationUri("transferObjectType"));
-        addAnnotationDetail(annotation, "value", "true");
-        t.getEAnnotations().add(annotation);
-        
-        return t;
-    };
-}
-```
-
-### Key Patterns
-
-1. **Guards**: Return `null` from the transform function to skip elements that don't match the guard condition
-2. **Inline consolidation**: Combine multiple related ETL rules into a single Zeta rule for efficiency
+1. **Guards**: Return `null` from the transform function to skip elements that don't match
+2. **Inline consolidation**: Combine multiple related ETL rules into a single Zeta rule
 3. **ID convention**: Use `(psm/{sourceId})/{RuleName}` pattern for traceability
-4. **Helper methods**: Use static imports from `*Helper.java` for common operations
-5. **@Extends with @Primary rules**: Never use `@Extends` to reference another `@Primary` rule - this causes duplicate element creation because the parent rule executes without guard checking. Instead, extend an `@Abstract` rule and inline the parent's logic. See `docs/zeta-extends-primary-rules.md` for full details.
+4. **@Extends with @Primary rules**: Never use `@Extends` to reference another `@Primary` rule — extend `@Abstract` rules instead
+5. **Thread-safe collections**: Use synchronized helpers when running in parallel mode
 
-### Common Issues and Solutions
+### Performance
 
-#### Missing Classifiers (e.g., "46 classifiers missing")
-
-**Symptom**: Zeta output has fewer classifiers than ETL output.
-
-**Diagnosis**: 
-1. Run comparison test to identify which classifiers are missing
-2. Check package names - often missing in generated packages like `_generated_navigations`
-3. Compare ETL rules in `static.etl`, `transferObject.etl`, etc.
-
-**Solution**: Ensure all source types from ETL are covered in Zeta:
-- `StaticData` → covered by `StaticRules.java`
-- `StaticNavigation` → must also be covered (often overlooked!)
-- Check for `@Greedy` rules that transform base types
-
-**Example**: The `_generated_navigations` package contains `StaticNavigation` elements that need the following rules:
-- `CreateUnmappedTransferObjectForStaticNavigation`
-- `CreateStaticNavigationQueryAnnotation`
-- `CreateStaticQueryNavigation`
-- `CreateNavigationReferenceBindingForStaticNavigation`
-- `CreateTransferObjectRelationParameterizedAnnotationForStaticNavigation`
-
-#### Missing Annotations
-
-**Symptom**: Model comparison shows missing annotations like `unmappedDefaultOnly`, `eExceptions`.
-
-**Common causes**:
-1. Guard condition too restrictive
-2. Missing rule for specific annotation type
-3. Expression/parameter type lookup returning null
-
-**Diagnosis**: Check the ETL rule guards and ensure Zeta implementation matches exactly.
-
-#### Missing eExceptions on Operations
-
-**Symptom**: Bound operations have empty `eExceptions` list in Zeta output.
-
-**Cause**: The faults-to-exceptions loop from ETL's `CreateOperation` abstract rule was not ported.
-
-**Solution**: Add fault handling in operation creation rules:
-```java
-// Add faults as exceptions (from CreateOperation abstract rule in ETL)
-for (var fault : s.getFaults()) {
-    if (fault.getType() != null) {
-        EClass faultType = ctx.equivalent(fault.getType(), EClass.class);
-        if (faultType != null) {
-            t.getEExceptions().add(faultType);
-        }
-    }
-}
-```
-
-#### Duplicate Elements in Collections
-
-**Symptom**: Validation errors like "Named element X is not unique in its container" or elements added twice to collections (e.g., units in a measure).
-
-**Cause**: Using `@Extends` to reference a `@Primary` rule instead of an `@Abstract` rule. The Zeta framework invokes the parent rule automatically without checking its guard, causing both rules to execute and add elements.
-
-**Solution**:
-1. Change `@Extends(PRIMARY_RULE)` to `@Extends(ABSTRACT_RULE)` (e.g., `CREATE_NAMED_ELEMENT` or `CREATE_NAMESPACE_ELEMENT`)
-2. Inline the parent rule's logic in the child rule
-3. Use helper methods to avoid code duplication
-
-See `docs/zeta-extends-primary-rules.md` for detailed examples and patterns.
-
-#### Annotations with Complex Guard Conditions
-
-**Symptom**: Annotations like `unmappedDefaultOnly` missing for attributes/references.
-
-**Cause**: ETL guard conditions navigate through entity's `defaultRepresentation` to check for bindings with `defaultValue`.
-
-**Solution**: For annotations that depend on related transfer objects:
-```java
-@TransformRule(name = "AddUnmappedDefaultOnlyAttributeAnnotation")
-@Transform(type = Attribute.class)
-@To(type = EAnnotation.class)
-@Greedy
-public TransformFunction<Attribute, EAnnotation> addUnmappedDefaultOnlyAttributeAnnotation() {
-    return (s, ctx) -> {
-        // Guard: container must be EntityType with defaultRepresentation
-        if (!(s.eContainer() instanceof EntityType entity) ||
-            entity.getDefaultRepresentation() == null) {
-            return null;
-        }
-
-        // Guard: must have binding with defaultValue in defaultRepresentation
-        boolean hasBindingWithDefault = entity.getDefaultRepresentation().getAttributes().stream()
-                .anyMatch(a -> a.getBinding() == s && a.getDefaultValue() != null);
-        if (!hasBindingWithDefault) {
-            return null;
-        }
-
-        // Create annotation...
-    };
-}
-```
-
-**Key insight**: When porting ETL guards that use `exists()` or similar collection operations, translate to Java streams with `anyMatch()`, `filter()`, or `findFirst()`.
-
-#### ⚠️ IMPORTANT: `@Cached` Extension Methods and `ctx.call()` Limitations
-
-**Problem**: When `executeParentRule(ruleName, newSource)` is called from within a `@Cached` `@ExtensionMethod`, XMI ID generation may use the **caller rule's source context** instead of `newSource`.
-
-**Symptom**: Duplicate XMI IDs in the output model, causing element count mismatches.
-
-**Potential Solutions** (with caveats):
-
-1. **Use `ctx.call()` instead of direct static method calls** - This ensures proper context propagation, but has limitations:
-   - **Recursion Issue**: `@Cached` with `ctx.call()` uses `ConcurrentHashMap.computeIfAbsent`, which throws `IllegalStateException: Recursive update` if called recursively
-   - **Type Lookup**: Zeta looks up extension methods by **exact runtime type**, not through inheritance hierarchy. An `@ExtensionMethod(TransferObjectType.class)` won't match `EntityTypeImpl` at runtime
-
-2. **Remove `@Cached` annotation** - Avoids the recursion issue but loses caching benefits
-
-3. **Create separate extension classes for each type** - Works around the type lookup issue but requires duplicate code
-
-**Recommendation**: Until the Zeta framework resolves these issues, use direct static method calls for extension methods that:
-- Are called during rule execution (potential recursion)
-- Deal with type hierarchies (EntityType extends TransferObjectType)
-
-**Example of the recursion issue**:
-```
-CreateEntityType → executeParentRule("CreateDefaultMappedTransferObjectType", source)
-  → CreateDefaultMappedTransferObjectType → ctx.call(source, "getPSMEquivalent", ctx)
-    → @Cached getPSMEquivalent → ctx.equivalent(source, EntityType.class)
-      → CreateEntityType (RECURSION - same source!)
-        → ConcurrentHashMap.computeIfAbsent throws "Recursive update"
-```
-
-### Performance Testing
-
-Performance tests use the RackInspect real-world model:
-
-```bash
-# Run performance tests
-mvn test -pl judo-tatami-psm2asm -Dtest=RackInspectPerformanceTest -Pperformance
-
-# Run all performance tests
-mvn test -Pperformance -Dgroups=performance
-```
-
-Expected results:
-- **Psm2Asm**: ~30-45x faster than ETL
-- **Rdbms2Liquibase**: ~40-50x faster than ETL
-
-### Adding New Zeta Rules
-
-1. Add rule name constant to `*RuleNames.java`
-2. Implement rule in appropriate `*Rules.java` class
-3. Register the rules class in transformation initialization
-4. Run comparison tests to verify equivalence
-
-## ETL to Zeta Conversion Patterns
-
-This section documents the patterns for converting Epsilon ETL transformation rules to Zeta Java transformation rules.
-
-### Rule Declaration
-
-**ETL:**
-```etl
-rule CreateStringType
-    transform s: ESM!StringType
-    to t: JUDOPSM!StringType
-    extends CreateNamespaceElement {
-      t.setId("(esm/" + s.getId() + ")/StringType");
-      t.maxLength = s.maxLength;
-      t.regExp = s.regExp;
-      log.debug("Created StringType: " + t.name);
-}
-```
-
-**Zeta:**
-```java
-@TransformRule(
-    name = CREATE_STRING_TYPE,
-    description = "Transform ESM StringType to PSM StringType"
-)
-@Primary
-@Extends(CREATE_NAMESPACE_ELEMENT)
-@Transform(type = StringType.class)
-@Guard(method = "isStringType")
-public TransformFunction<StringType, hu.blackbelt.judo.meta.psm.type.StringType> createStringType() {
-    return (source, ctx) -> {
-        hu.blackbelt.judo.meta.psm.type.StringType target =
-                createForNamespaceElement(source, ctx, hu.blackbelt.judo.meta.psm.type.StringType.class);
-
-        target.setMaxLength(source.getMaxLength());
-        target.setRegExp(source.getRegExp());
-
-        setElementId(target, source, SUFFIX_STRING_TYPE);
-
-        LOG.debug("Created StringType: {}", target.getName());
-
-        return target;
-    };
-}
-```
-
-### Annotation Mappings
-
-| ETL Annotation | Zeta Annotation | Description |
-|----------------|-----------------|-------------|
-| `@abstract` | `@Abstract` | Abstract rule (not directly executed) |
-| `@lazy` | `@Lazy` | Lazy rule (executed on-demand via equivalent) |
-| `@primary` | `@Primary` | Primary transformation rule |
-| `@greedy` | `@Greedy` | Greedy rule (transforms all matching elements) |
-| `extends RuleName` | `@Extends("RuleName")` | Inherit from parent rule |
-| `guard: condition` | `@Guard(method = "guardMethod")` | Guard condition |
-| N/A | `@Transform(type = X.class)` | Source type specification |
-| N/A | `@To(type = Y.class)` | Target type specification (optional) |
-
-### Guard Conditions
-
-**ETL (inline guard):**
-```etl
-rule CreateMeasure
-    transform s: ESM!Measure
-    to t: JUDOPSM!Measure
-    extends CreateNamespaceElement {
-        guard: s.terms.isEmpty()
-        // ...
-}
-```
-
-**Zeta (method reference):**
-```java
-@TransformRule(name = "CreateMeasure", description = "Transform ESM Measure to PSM Measure")
-@Guard(method = "isNonDerivedMeasure")
-public TransformFunction<Measure, hu.blackbelt.judo.meta.psm.measure.Measure> createMeasure() {
-    return (source, ctx) -> { /* ... */ };
-}
-
-// Guard method
-public boolean isNonDerivedMeasure(EObject eObject, TransformationContext ctx) {
-    if (!(eObject instanceof Measure)) {
-        return false;
-    }
-    Measure measure = (Measure) eObject;
-    return measure.getTerms().isEmpty();
-}
-```
-
-### Context Attributes
-
-**ETL:**
-```etl
-guard: generateActors and s.principal.isDefined()
-```
-
-**Zeta:**
-```java
-public boolean isUnmappedActorType(EObject eObject, TransformationContext ctx) {
-    Boolean generateActors = ctx.getAttribute("generateActors");
-    if (generateActors != null && !generateActors) {
-        return false;
-    }
-    ActorType actor = (ActorType) eObject;
-    return actor.getPrincipal() != null && !isMapped(actor.getPrincipal());
-}
-```
-
-### Element ID Setting
-
-**ETL:**
-```etl
-t.setId("(esm/" + s.getId() + ")/StringType");
-```
-
-**Zeta:**
-```java
-// Using helper method
-setElementId(target, source, SUFFIX_STRING_TYPE);
-
-// Helper method in TransformationHelper.java:
-public static void setElementId(EObject target, EObject source, String suffix) {
-    String id = "(esm/" + getEsmId(source) + ")/" + suffix;
-    setXmiId(target, id);
-}
-```
-
-### Equivalent/Resolution Lookup
-
-**ETL:**
-```etl
-// Named rule equivalent
-s.equivalent("CreateModel")
-
-// Default equivalent
-s.getPSMEquivalent()
-
-// Type-specific equivalent
-s.eContainer.getPSMEquivalent().packages.add(t);
-```
-
-**Zeta:**
-```java
-// Named rule lookup
-ctx.executeParentRule("CreateModel", source);
-
-// Type-specific equivalent via context
-ctx.equivalent(source, TargetType.class);
-
-// Extension method pattern
-EsmModelExtensions.getPSMEquivalent(source, ctx);
-EsmPackageExtensions.getPSMEquivalent((Package) container, ctx);
-```
-
-### Creating New Elements
-
-**ETL:**
-```etl
-var security = new JUDOPSM!TransferObjectRelation();
-security.setId("(esm/" + s.getId() + ")/MetadataType/Security");
-security.name = "security";
-```
-
-**Zeta:**
-```java
-// For elements that need to be added to resource root
-TransferObjectRelation security = ctx.createTarget(TransferObjectRelation.class);
-ctx.addToResource(security);  // If root element
-
-// For contained elements (added to parent containment)
-TransferObjectRelation security = ctx.create(TransferObjectRelation.class);
-setElementId(security, source, "MetadataType/Security");
-security.setName("security");
-```
-
-### Container Navigation
-
-**ETL:**
-```etl
-s.eContainer.getPSMEquivalent().packages.add(t);
-```
-
-**Zeta:**
-```java
-EObject container = source.eContainer();
-if (container instanceof Model) {
-    hu.blackbelt.judo.meta.psm.namespace.Model parentModel =
-            EsmModelExtensions.getPSMEquivalent((Model) container, ctx);
-    TransformationHelper.addPackageToModel(parentModel, target);
-} else if (container instanceof Package) {
-    hu.blackbelt.judo.meta.psm.namespace.Package parentPackage =
-            EsmPackageExtensions.getPSMEquivalent((Package) container, ctx);
-    TransformationHelper.addPackageToPackage(parentPackage, target);
-}
-```
-
-### Collection Operations
-
-**ETL (collect):**
-```etl
-t.mimeTypes = s.mimeTypes.collect(m | m.type + "/" + m.subType);
-```
-
-**Zeta:**
-```java
-for (MimeType mimeType : source.getMimeTypes()) {
-    target.getMimeTypes().add(mimeType.getType() + "/" + mimeType.getSubType());
-}
-```
-
-**ETL (exists/select):**
-```etl
-s.attributes.exists(a | a.binding == attribute and a.defaultValue.isDefined())
-```
-
-**Zeta:**
-```java
-source.getAttributes().stream()
-    .anyMatch(a -> a.getBinding() == attribute && a.getDefaultValue() != null);
-```
-
-### Enum/Switch Conversion
-
-**ETL:**
-```etl
-switch (s.baseUnit) {
-    case ESM!DurationType#millisecond: t.baseUnit = JUDOPSM!DurationType#millisecond;
-    case ESM!DurationType#second: t.baseUnit = JUDOPSM!DurationType#second;
-    // ...
-}
-```
-
-**Zeta (inline):**
-```java
-switch (source.getBaseUnit()) {
-    case MILLISECOND:
-        target.setBaseUnit(hu.blackbelt.judo.meta.psm.type.DurationType.MILLISECOND);
-        break;
-    case SECOND:
-        target.setBaseUnit(hu.blackbelt.judo.meta.psm.type.DurationType.SECOND);
-        break;
-    // ...
-}
-```
-
-**Zeta (helper method - preferred):**
-```java
-target.setBaseUnit(EsmTypeExtensions.convertDurationType(source.getBaseUnit()));
-
-// In EsmTypeExtensions.java:
-public static hu.blackbelt.judo.meta.psm.type.DurationType convertDurationType(
-        hu.blackbelt.judo.meta.esm.type.DurationType esmType) {
-    if (esmType == null) return null;
-    return hu.blackbelt.judo.meta.psm.type.DurationType.valueOf(esmType.name());
-}
-```
-
-### Type Checks
-
-**ETL:**
-```etl
-s.isKindOf(ESM!EntityType)    // instanceof (includes subtypes)
-s.isTypeOf(ESM!EntityType)    // exact type match
-```
-
-**Zeta:**
-```java
-source instanceof EntityType                    // isKindOf equivalent
-source.getClass().equals(EntityType.class)      // isTypeOf equivalent
-```
-
-### Null Checks
-
-**ETL:**
-```etl
-s.isDefined()      // not null
-s.isUndefined()    // null
-```
-
-**Zeta:**
-```java
-source != null     // isDefined
-source == null     // isUndefined
-```
-
-### Lazy Rule Invocation
-
-**ETL:**
-```etl
-s.equivalent("CreateGeneratedNavigationRootPackage")
-```
-
-**Zeta:**
-```java
-// Option 1: Execute parent rule
-ctx.executeParentRule("CreateGeneratedNavigationRootPackage", source);
-
-// Option 2: Extension method that handles lazy lookup
-EsmModelExtensions.getPSMGeneratedNavigationNamespaceEquivalent(esmModel, ctx);
-
-// Extension method implementation:
-public static Package getPSMGeneratedNavigationNamespaceEquivalent(Model source, TransformationContext ctx) {
-    return ctx.equivalentByRule(source, CREATE_GENERATED_NAVIGATION_ROOT_PACKAGE, Package.class);
-}
-```
-
-### Thread-Safe Collection Operations
-
-When running in parallel mode, EMF ELists are not thread-safe. Use synchronized helpers:
-
-```java
-// In TransformationHelper.java:
-public static void addToPackage(Package pkg, NamespaceElement element) {
-    if (pkg != null && element != null) {
-        synchronized (pkg.getElements()) {
-            pkg.getElements().add(element);
-        }
-    }
-}
-
-public static void addPackageToModel(Model model, Package pkg) {
-    if (model != null && pkg != null) {
-        synchronized (model.getPackages()) {
-            model.getPackages().add(pkg);
-        }
-    }
-}
-```
-
-### Helper Classes Structure
-
-Each transformation module typically has these extension/helper classes:
-
-```
-zeta/extensions/
-├── TransformationHelper.java          # ID handling, thread-safe adds, createAndRegister
-├── Esm<Type>Extensions.java           # Type-specific equivalent lookups
-│   ├── EsmModelExtensions.java
-│   ├── EsmPackageExtensions.java
-│   ├── EsmEntityTypeExtensions.java
-│   ├── EsmTransferObjectTypeExtensions.java
-│   └── EsmTypeExtensions.java
-└── EsmNamespaceElementExtensions.java # Parent namespace resolution
-```
-
-### Rule Name Constants
-
-Define rule names as constants for type safety:
-
-```java
-public final class Esm2PsmTransformationRuleNames {
-    // Namespace rules
-    public static final String CREATE_NAMED_ELEMENT = "CreateNamedElement";
-    public static final String CREATE_NAMESPACE_ELEMENT = "CreateNamespaceElement";
-    public static final String CREATE_MODEL = "CreateModel";
-    public static final String CREATE_PACKAGE = "CreatePackage";
-
-    // Suffixes for ID generation
-    public static final String SUFFIX_MODEL = "Model";
-    public static final String SUFFIX_PACKAGE = "Package";
-    public static final String SUFFIX_STRING_TYPE = "StringType";
-    // ...
-}
-```
-
-### Complete Conversion Example
-
-**ETL (actorType.etl):**
-```etl
-rule CreateActorType
-    transform s: ESM!ActorType
-    to t: JUDOPSM!ActorType
-    extends CreateAbstractActorType {
-        guard: generateActors and s.principal.isDefined() and not s.principal.isMapped()
-
-        t.setId("(esm/" + s.getId() + ")/ActorType");
-
-        log.debug("Created ActorType: " + t.name);
-}
-```
-
-**Zeta (ActorRules.java):**
-```java
-@TransformRule(
-    name = "CreateActorType",
-    description = "Transform ESM ActorType to PSM ActorType"
-)
-@Primary
-@Extends(CREATE_NAMESPACE_ELEMENT)
-@Transform(type = ActorType.class)
-@Guard(method = "isUnmappedActorType")
-public TransformFunction<ActorType, hu.blackbelt.judo.meta.psm.accesspoint.ActorType> createActorType() {
-    return (source, ctx) -> {
-        hu.blackbelt.judo.meta.psm.accesspoint.ActorType target =
-                createForNamespaceElement(source, ctx, hu.blackbelt.judo.meta.psm.accesspoint.ActorType.class);
-
-        // Set transfer object type reference
-        if (source.getPrincipal() != null) {
-            target.setTransferObjectType(
-                    EsmTransferObjectTypeExtensions.getPSMTransferObjectTypeEquivalent(source.getPrincipal(), ctx));
-            // Set back-reference
-            EsmTransferObjectTypeExtensions.getPSMTransferObjectTypeEquivalent(source.getPrincipal(), ctx)
-                    .setActorType(target);
-        }
-
-        // Set realm if not anonymous
-        if (!isEffectiveAnonymous(source)) {
-            target.setRealm(source.getRealm());
-        }
-
-        LOG.debug("Created ActorType: {}", target.getName());
-
-        return target;
-    };
-}
-
-public boolean isUnmappedActorType(EObject eObject, TransformationContext ctx) {
-    if (!(eObject instanceof ActorType)) {
-        return false;
-    }
-    Boolean generateActors = ctx.getAttribute("generateActors");
-    if (generateActors != null && !generateActors) {
-        return false;
-    }
-    ActorType actor = (ActorType) eObject;
-    return actor.getPrincipal() != null && !isMapped(actor.getPrincipal());
-}
-```
+Expected Zeta speedup over ETL:
+- **Psm2Asm**: ~30-45x faster
+- **Rdbms2Liquibase**: ~40-50x faster
 
 ## Important Notes
 
-1. **ETL files are the source of truth** for transformation logic
-2. **Tests use the Northwind demo model** from judo-meta-psm
-3. **OSGi compatibility** is maintained through Felix bundle plugin
-4. **Transformation traces** allow mapping between source and target elements
-5. **Validation modules** use Java WorkClass pattern (not EVL)
-6. **Model comparison** uses `ModelComparator` with configurable modes and detailed reporting
-7. **Zeta rules must cover all source types** - check both main types and subtypes (e.g., StaticData AND StaticNavigation)
+1. **This is a pipeline aggregator** — transformation logic lives in separate repos (judo-tatami-base, etc.)
+2. **pipeline.yaml** is the primary configuration mechanism for the new pipeline
+3. **Legacy workflow modules** (`judo-tatami-workflow-pipeline*`) are maintained for backward compatibility
+4. **ETL files remain the source of truth** for transformation logic in the transformation repos
+5. **Model comparison** uses `PipelineComparator` with configurable modes (`STRICT`, `STRUCTURAL`, `LENIENT`)
+6. **Zeta rules must cover all source types** — check both main types and subtypes

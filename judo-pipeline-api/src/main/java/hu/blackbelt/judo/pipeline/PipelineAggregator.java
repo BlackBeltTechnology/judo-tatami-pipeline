@@ -54,14 +54,20 @@ public interface PipelineAggregator {
      * Creates a new builder for PipelineAggregator.
      *
      * @return a new builder instance
+     * @deprecated Use {@code PipelineFacade.withEsm()} or {@code PipelineFacade.withJsl()} from judo-pipeline-core.
+     *             This builder creates the deprecated {@link PipelineAggregatorImpl}.
      */
+    @Deprecated
     static Builder builder() {
         return new Builder();
     }
 
     /**
      * Builder for PipelineAggregator.
+     *
+     * @deprecated Use {@code PipelineFacade.withEsm()} or {@code PipelineFacade.withJsl()} from judo-pipeline-core.
      */
+    @Deprecated
     class Builder {
         private PipelineConfig config;
 
@@ -82,6 +88,7 @@ public interface PipelineAggregator {
          * @return the configured PipelineAggregator
          * @throws IllegalStateException if config is null
          */
+        @SuppressWarnings("deprecation")
         public PipelineAggregator build() {
             if (config == null) {
                 throw new IllegalStateException("PipelineConfig is required");
