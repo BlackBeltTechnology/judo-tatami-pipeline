@@ -1,125 +1,100 @@
+# judo-tatami-pipeline — module agent doctrine
 
-# JUDO Tatami Pipeline - Project Documentation
+## Module purpose
 
-## Project Overview
+`judo-tatami-pipeline` is the composition layer that turns the estate's
+individual tatami transformations into one runnable end-to-end pipeline. A
+declarative `pipeline.yaml` names an ordered set of `PipelineStage` values
+(`ESM2PSM`, `JSL2PSM`, `PSM2ASM`, `PSM2MEASURE`, `ASM2EXPRESSION`,
+`ASM2KEYCLOAK`, `ASM2SCRIPT`, `ASM2RDBMS` with its per-dialect fan-out,
+`RDBMS2LIQUIBASE`, `SCRIPT2OPERATION`, `ESM2UI`, `JSL2UI`) plus the code
+generators to run afterwards; `YamlConfigLoader` parses it into a
+`PipelineConfig`, `ConfigValidator` rejects it early, and `PipelineFacade` (the
+`PipelineAggregator` implementation in `judo-pipeline-core`) translates that
+config into `PipelineParameters` via `ConfigTranslator`, builds the concrete
+workflow through `WorkflowFactory`, and runs it with `WorkflowRunner` on top of
+`judo-tatami-core`'s workflow engine and shared `TransformationContext`.
 
-**Repository:** BlackBeltTechnology/judo-tatami-pipeline
-**License:** Eclipse Public License 2.0 (EPL-2.0)
-**Java Version:** 21
-**Build System:** Maven 3.9.4+ with wrapper
-**Version:** 1.1.0-SNAPSHOT
+**Input** is a source model — an ESM or JSL model file — plus `pipeline.yaml`.
+**Output** is a `PipelineResult` carrying the overall `PipelineStatus`
+(`SUCCESS` / `PARTIAL` / `FAILED`), a per-stage `ExecutionResult` with
+`ExecutionMetrics`, the generated files, and categorised `PipelineError`s
+(`ErrorCategory` = `CONFIG` / `MODEL` / `TRANSFORMATION` / `GENERATOR`) — plus
+the derived models (PSM, ASM, Measure, Expression, Keycloak, Script, RDBMS,
+Liquibase, UI) left in the `TransformationContext` for the caller to save, and
+whatever the generators wrote to disk.
 
-Unified pipeline aggregator for the JUDO platform. Orchestrates all model-to-model transformations, code generation, and validation through a single Maven plugin and Java API. Supports both Epsilon ETL and high-performance Zeta transformation engines.
+**Invocation** is either the Maven plugin `judo-pipeline-maven-plugin` — goals
+`pipeline:execute`, `pipeline:generate`, `pipeline:validate`, `pipeline:compare`,
+`pipeline:benchmark`, `pipeline:aggregate`, backed by `PipelineMojo`,
+`GenerateMojo`, `ValidateMojo`, `CompareMojo`, `BenchmarkMojo`, `AggregateMojo`
+— or the Java API directly through `PipelineAggregator` /
+`PipelineFacade.withEsm(...)` / `PipelineFacade.withJsl(...)`.
 
+**This repository is an aggregator, not a transformation implementation.** The
+actual rules live elsewhere and this project orchestrates them:
 
-## Code Instructions
+| Repo | Contains |
+|------|----------|
+| `judo-tatami-pipeline` | **This repo** — pipeline orchestration, API, Maven plugin, testing, benchmarking |
+| `judo-tatami` | Core framework, ESM pipeline, Script pipeline |
+| `judo-tatami-base` | PSM/ASM pipeline (main backend platform) |
+| `judo-tatami-client` | UI/client pipeline (ESM→UI) |
+| `judo-tatami-jsl` | JSL language front-end (JSL→PSM, JSL→UI) |
 
-1. First think through the problem, read the codebase for relevant files.
-2. Before you make any major changes, check in with me and I will verify the plan.
-3. Please every step of the way just give me a high level explanation of what changes you made.
-4. Make every task and code change you do as simple as possible. We want to avoid making any massive or complex changes. Every change should impact as little code as possible. Everything is about simplicity.
-5. Maintain a documentation file that describes how the architecture of the app works inside and out.
-6. Never speculate about code you have not opened. If the user references a specific file, you MUST read the file before answering. Make sure to investigate and read relevant files BEFORE answering questions about the codebase. Never make any claims about code before investigating unless you are certain of the correct answer - give grounded and hallucination-free answers.
-7. For implementation use TDD (Test-Driven Development): write or update tests first to define the expected behaviour, verify they fail, then write the minimal implementation to make them pass.
-8. Use DRY (Don't Repeat Yourself): extract reusable logic into separate classes, utilities, or components. If the same pattern appears in multiple places, refactor it into a shared helper.
+Artifact: `judo-tatami-pipeline-parent`, version `${revision}` (currently
+`1.1.0-SNAPSHOT`), Java 21, Maven 3.9.4+ with wrapper. Repository:
+`BlackBeltTechnology/judo-tatami-pipeline`, licensed EPL-2.0.
 
-## Directory Structure
+## Reactor map
 
-```
-judo-tatami-pipeline/
-├── judo-pipeline-api/                       # Core interfaces, enums, config and result types
-├── judo-pipeline-core/                      # Pipeline execution engine, YAML config loader, adapter wiring
-├── judo-pipeline-maven-plugin/              # Unified Maven plugin (execute, generate, validate, compare, benchmark)
-├── judo-pipeline-generators/                # Generator engine adapters (ESM, PSM, JSL, UI)
-├── judo-pipeline-testing/                   # ETL vs Zeta comparison framework, test utilities
-├── judo-pipeline-performance/               # Benchmarking, synthetic model generation, memory profiling
-├── judo-pipeline-examples/                  # Example pipeline.yaml configurations
-├── judo-pipeline-scripts/                   # Bash helper scripts for comparison and benchmarking
-│
-├── Legacy Modules
-│   ├── judo-tatami-workflow-pipeline/                    # Original workflow pipeline implementation
-│   ├── judo-tatami-workflow-pipeline-maven-plugin/       # Original Maven plugin (use judo-pipeline-maven-plugin instead)
-│   └── judo-tatami-workflow-pipeline-maven-plugin-test/  # Tests for the original plugin
-│
-├── docs/                                    # Architecture, guides, API reference
-├── openspec/                                # OpenSpec change management
-└── run-comparison.sh                        # Comparison helper script
-```
+The root `pom.xml` declares its `<modules>` inside the **`modules` profile**,
+activated by `skipModules != true` — i.e. active by default, suppressed with
+`-DskipModules=true` to build the parent POM alone.
 
-> **Multi-repo note:** The actual transformation implementations live in separate repositories. This pipeline aggregator orchestrates them:
-> | Repo | Contains |
-> |------|----------|
-> | `judo-tatami-pipeline` | **This repo** — Pipeline orchestration, API, Maven plugin, testing, benchmarking |
-> | `judo-tatami` | Core framework, ESM pipeline, Script pipeline |
-> | `judo-tatami-base` | PSM/ASM pipeline (main backend platform) |
-> | `judo-tatami-client` | UI/client pipeline (ESM→UI) |
-> | `judo-tatami-jsl` | JSL language front-end (JSL→PSM, JSL→UI) |
+<modules>
+  judo-pipeline-api
+  judo-pipeline-core
+  judo-pipeline-maven-plugin
+  judo-pipeline-generators
+  judo-tatami-workflow-pipeline
+  judo-pipeline-testing
+  judo-pipeline-performance
+  judo-pipeline-examples
+  judo-pipeline-scripts
+</modules>
 
-## Module Details
+| Module | Packaging | What it contributes |
+|---|---|---|
+| `judo-pipeline-api` | jar | The stable public surface every other module compiles against: the `TransformationEngine` (`ETL` \| `ZETA`) and `PipelineStage` enums, the `PipelineStatus`, `ComparisonMode` (`STRICT` \| `STRUCTURAL` \| `LENIENT`) and `ErrorCategory` vocabularies, the config model (`PipelineConfig`, `StageConfig`, `GeneratorConfig`, `DialectConfig`), the result model (`PipelineResult`, `ExecutionResult`, `ExecutionMetrics`), the `GeneratorAdapter` SPI, the per-language `DiscriminatorContext` variants (`Esm…`, `Psm…`, `Jsl…`, `Ui…`), the `PipelineAggregator` contract with `PipelineAggregatorImpl`, and config processing via `YamlConfigLoader`, `ConfigValidator` and `DiscriminatorEvaluator`. |
+| `judo-pipeline-core` | jar | The bridge from the YAML-driven API to the workflow pipeline: `PipelineFacade` implements `PipelineAggregator`, `ConfigTranslator` maps `PipelineConfig` → `PipelineParameters`, `WorkflowFactory` picks the Zeta or ETL workflow, `WorkflowRunner` executes it. Generators run as Work classes *inside* the workflow, not as a post-pipeline step; the caller reads the resulting models off `getTransformationContext()`. |
+| `judo-pipeline-maven-plugin` | maven-plugin | The build-time entry point — the six Mojos listed above bind the pipeline into a Maven lifecycle and accept `-D` overrides. |
+| `judo-pipeline-generators` | jar | Generator engine adapters discovered at runtime: `GeneratorEngineAdapter` as the base, `EsmGeneratorAdapter` / `PsmGeneratorAdapter` / `JslGeneratorAdapter` / `UiGeneratorAdapter` per source language, and `TemplateLoader` for template discovery. |
+| `judo-tatami-workflow-pipeline` | bundle (OSGi) | The workflow implementation the facade drives, kept for backward compatibility: `AbstractPipelineWorkflow` with `EpsilonPipelineWorkflow` / `ZetaPipelineWorkflow`, the `DefaultWorkflow` family (`EsmDefaultWorkflow`, `PsmDefaultWorkflow`), the per-engine `EtlTransformationAdapter` / `ZetaTransformationAdapter` / `JavaTransformationAdapter`, and `WorkflowMetrics` with `DefaultWorkflowMetricsCollector`. |
+| `judo-pipeline-testing` | jar | The ETL↔Zeta equivalence harness: `PipelineComparator` diffs the two engines' outputs into `ComparisonResult` / `ModelDifference`, and `ExternalModelDiscovery` scans directories for model files to feed it. |
+| `judo-pipeline-performance` | jar | Benchmarking and profiling: `PipelinePerformanceBenchmark` orchestrates runs into `BenchmarkResult`, `PerformanceMetricsCollector` samples time and memory, `SyntheticModelGenerator` with `ModelSizeProfile` fabricates inputs at chosen scales, `HtmlReportGenerator` renders the report. |
+| `judo-pipeline-examples` | jar | Carries no Java — ships the reference `pipeline.yaml` files under `configs/` (`pipeline-full`, `pipeline-minimal`, `pipeline-comparison`, `pipeline-benchmark`, `pipeline-rest-only`, `pipeline-ui-only`) as a resource artifact. |
+| `judo-pipeline-scripts` | jar | Carries no Java — packages the shell scripts and utilities for the pipeline (comparison and benchmarking helpers) as a resource artifact. |
 
-### `judo-pipeline-api`
+Two legacy directories exist on disk but are **not** in the reactor and are not
+built: `judo-tatami-workflow-pipeline-maven-plugin` (superseded by
+`judo-pipeline-maven-plugin`) and its `-test` companion.
 
-Defines the stable public API. All other modules depend on this.
+`docs/` holds the architecture and guides, `openspec/` holds change management,
+and `run-comparison.sh` at the repository root is the comparison helper.
 
-Key types:
-- `TransformationEngine` — `ETL` | `ZETA`
-- `PipelineStage` — `ESM2PSM` | `PSM2ASM` | `ASM2RDBMS` | ... | `JSL2UI`
-- `PipelineStatus` — `SUCCESS` | `PARTIAL` | `FAILED`
-- `ComparisonMode` — `STRICT` | `STRUCTURAL` | `LENIENT`
-- `ErrorCategory` — `CONFIG` | `MODEL` | `TRANSFORMATION` | `GENERATOR`
-- `PipelineConfig`, `StageConfig`, `GeneratorConfig`, `DialectConfig` — configuration model
-- `PipelineResult`, `ExecutionResult`, `ExecutionMetrics` — result types
-- `GeneratorAdapter` — SPI interface for code generators
-- `DiscriminatorContext` variants — `EsmDiscriminatorContext`, `PsmDiscriminatorContext`, `JslDiscriminatorContext`, `UiDiscriminatorContext`
-- `PipelineAggregator`, `PipelineAggregatorImpl` — pipeline execution interface and default implementation
-- `YamlConfigLoader`, `ConfigValidator`, `DiscriminatorEvaluator` — config processing
+## The `.pi/` scaffold (estate-wide canonical source)
 
-### `judo-pipeline-core`
+This repository is the **canonical source of the `.pi/` prompts + skills
+scaffold** replicated across the estate. `.pi/prompts/` carries the OpenSpec
+command prompts (`opsx-new`, `opsx-continue`, `opsx-ff`, `opsx-propose`,
+`opsx-apply`, `opsx-verify`, `opsx-sync`, `opsx-archive`, `opsx-bulk-archive`,
+`opsx-explore`, `opsx-onboard`) and `.pi/skills/` the matching
+`openspec-*-change` skills. Change the scaffold **here** and propagate outward;
+editing a downstream copy in place makes it drift from canon. `.pi/dashboard/kb`
+holds the local knowledge-base state.
 
-Pipeline execution engine (currently empty — classes live in `judo-pipeline-api`).
-
-### `judo-pipeline-maven-plugin`
-
-Maven Mojo classes:
-- `PipelineMojo` — goal: `pipeline:execute`
-- `GenerateMojo` — goal: `pipeline:generate`
-- `ValidateMojo` — goal: `pipeline:validate`
-- `CompareMojo` — goal: `pipeline:compare`
-- `BenchmarkMojo` — goal: `pipeline:benchmark`
-- `AggregateMojo` — goal: `pipeline:aggregate`
-
-### `judo-pipeline-generators`
-
-Generator engine adapters:
-- `GeneratorEngineAdapter` — base adapter
-- `EsmGeneratorAdapter`, `PsmGeneratorAdapter`, `JslGeneratorAdapter`, `UiGeneratorAdapter`
-- `TemplateLoader` — template discovery
-
-### `judo-pipeline-testing`
-
-Comparison framework for validating ETL↔Zeta equivalence:
-- `PipelineComparator` — compares ETL and Zeta outputs
-- `ComparisonResult`, `ModelDifference` — comparison results
-- `ExternalModelDiscovery` — scans directories for model files
-
-### `judo-pipeline-performance`
-
-Benchmarking and profiling:
-- `PipelinePerformanceBenchmark` — orchestrates benchmark runs
-- `BenchmarkResult` — single benchmark run result
-- `PerformanceMetricsCollector` — collects time and memory samples
-- `SyntheticModelGenerator`, `ModelSizeProfile` — synthetic model generation
-- `HtmlReportGenerator` — HTML benchmark reports
-
-### `judo-tatami-workflow-pipeline` (Legacy)
-
-Original workflow implementation with ETL/Zeta/Java transformation adapters:
-- `DefaultWorkflow`, `EsmDefaultWorkflow`, `PsmDefaultWorkflow`
-- `EtlTransformationAdapter`, `ZetaTransformationAdapter`, `JavaTransformationAdapter`
-- `EpsilonPipelineWorkflow`, `ZetaPipelineWorkflow`, `AbstractPipelineWorkflow`
-- `WorkflowMetrics`, `DefaultWorkflowMetricsCollector`
-
-## Pipeline Stages
+## Pipeline stages
 
 | Stage | Input | Output | Engines |
 |-------|-------|--------|---------|
@@ -136,17 +111,18 @@ Original workflow implementation with ETL/Zeta/Java transformation adapters:
 | `esm2ui` | ESM | UI | ETL, Zeta |
 | `jsl2ui` | JSL | UI | ETL, Zeta |
 
-## Transformation Engines
+### Transformation engines
 
 | Engine | Description |
 |--------|-------------|
 | `ETL` | Epsilon Transformation Language — proven, sequential, rule-based |
 | `ZETA` | Judo Zeta Java-native engine — faster (30-45x), supports parallelism |
-| `JAVA` | Pure Java WorkClass-based stages (e.g., asm2expression, script2operation) |
+| `JAVA` | Pure Java WorkClass-based stages (e.g. `asm2expression`, `script2operation`) |
 
-The engine can be set globally in `pipeline.yaml` or overridden per stage. CLI override: `-Dpipeline.engine=ETL`
+The engine can be set globally in `pipeline.yaml` or overridden per stage. CLI
+override: `-Dpipeline.engine=ETL`.
 
-## Pipeline Configuration (`pipeline.yaml`)
+## Pipeline configuration (`pipeline.yaml`)
 
 ```yaml
 engine: ZETA
@@ -181,7 +157,7 @@ metrics:
   outputFile: ${project.build.directory}/pipeline-metrics.json
 ```
 
-### Configuration Priority Chain
+### Configuration priority chain
 
 ```
 CLI -D params        (highest)
@@ -193,7 +169,7 @@ pom.xml <configuration>
 Built-in defaults    (lowest)
 ```
 
-## Data Flow
+## Data flow
 
 ```
 ┌──────────────┐
@@ -231,44 +207,18 @@ Built-in defaults    (lowest)
                (status, stages, generators, metrics, errors)
 ```
 
-## Technology Stack
+## Threading model
 
-### Core Technologies
-- **Epsilon Runtime** — ETL/EOL model transformation engine
-- **Judo Zeta** — High-performance Java-native transformation engine
-- **Eclipse Modeling Framework (EMF)** — Metamodel foundation
+When `parallel: true` (ZETA engine only):
 
-### Testing
-- **JUnit 5** — Test framework
-- **Hamcrest** — Assertion library
-- **Mockito** — Mocking framework
+- Stages with no inter-dependencies run concurrently in a `ForkJoinPool`
+- Stages that consume the output of an earlier stage wait for that stage to
+  complete
+- Generator execution is always sequential and runs after all stages complete
+- `PerformanceMetricsCollector` is thread-safe; each stage writes to its own
+  `ExecutionResult`
 
-### Build & Quality
-- **Maven 3.9.4+** with wrapper
-- **Lombok** — Annotation processing
-
-## Key Dependencies
-
-```xml
-<epsilon-runtime-version>2.8.0.20251022_112123_14c440b1_develop</epsilon-runtime-version>
-<judo-tatami-core-version>1.1.4-SNAPSHOT</judo-tatami-core-version>
-<judo-tatami-base-version>1.1.6-SNAPSHOT</judo-tatami-base-version>
-<judo-tatami-jsl-version>1.1.4-SNAPSHOT</judo-tatami-jsl-version>
-<judo-tatami-client-version>1.1.0-SNAPSHOT</judo-tatami-client-version>
-<judo-zeta-version>1.0.0-SNAPSHOT</judo-zeta-version>
-<judo-meta-psm-version>1.3.0-SNAPSHOT</judo-meta-psm-version>
-<judo-meta-asm-version>1.1.4-SNAPSHOT</judo-meta-asm-version>
-<judo-meta-esm-version>1.2.0-SNAPSHOT</judo-meta-esm-version>
-<judo-meta-rdbms-version>1.0.2-SNAPSHOT</judo-meta-rdbms-version>
-<judo-meta-liquibase-version>1.0.2-SNAPSHOT</judo-meta-liquibase-version>
-<judo-meta-ui-version>1.1.0-SNAPSHOT</judo-meta-ui-version>
-<judo-meta-script-version>1.0.2-SNAPSHOT</judo-meta-script-version>
-<judo-meta-expression-version>1.0.5-SNAPSHOT</judo-meta-expression-version>
-<judo-meta-keycloak-version>1.0.1-SNAPSHOT</judo-meta-keycloak-version>
-<judo-meta-measure-version>1.0.2-SNAPSHOT</judo-meta-measure-version>
-```
-
-## Build Commands
+## Build commands
 
 ```bash
 # Full build (tests excluded by default for speed)
@@ -290,60 +240,31 @@ mvn clean test
 ./mvnw clean install
 ```
 
-## Test Files
+### Maven profiles
 
-### Pipeline API Tests
-- `PipelineConfigTest.java` — Config model tests
-- `PipelineStatusTest.java` — Status enum tests
-- `PipelineErrorTest.java` — Error model tests
-- `ExecutionResultTest.java`, `ExecutionMetricsTest.java` — Result/metrics tests
-- `DialectConfigTest.java`, `StageConfigTest.java` — Stage configuration tests
-- `GeneratorConfigTest.java`, `GeneratedFileTest.java` — Generator config tests
-- `ValidationConfigTest.java`, `MetricsConfigTest.java` — Validation/metrics config tests
-- `YamlConfigLoaderTest.java` — YAML config parsing tests
-- `ConfigValidatorTest.java`, `ConfigExceptionTest.java` — Config validation tests
-- `DiscriminatorEvaluatorTest.java` — Discriminator expression tests
-- `TransformationEngineTest.java`, `ComparisonModeTest.java` — Enum tests
-- `ErrorCategoryTest.java`, `PipelineStageTest.java` — Enum tests
-- `PipelineAggregatorTest.java`, `PipelineAggregatorImplTest.java` — Core aggregator tests
-- `PipelineResultTest.java` — Result model tests
-- `ConfigurationInheritanceTest.java` — Config inheritance tests
-- Discriminator context tests: `EsmDiscriminatorContextTest.java`, `PsmDiscriminatorContextTest.java`, `JslDiscriminatorContextTest.java`, `UiDiscriminatorContextTest.java`
+| Profile | Purpose |
+|---|---|
+| `modules` | Active unless `-DskipModules=true`. Supplies the nine-module reactor listed above. |
+| `generate-checksum` | Checksum generation for the built artifacts. |
+| `sign-artifacts` | GPG artifact signing via sign-maven-plugin. |
+| `release-dummy` | Deploy to local `/tmp/` filesystem (testing). |
+| `release-judong` | Deploy to JudoNG Nexus (`nexus.judo.technology`). |
+| `release-central` | Deploy to Maven Central via OSSRH. |
+| `generate-github-asciidoc-diagrams` | Generate HTML docs with PlantUML diagrams. |
+| `update-source-code-license` | Update EPL-2.0 license headers in source files. |
+| `performance` | Enables the benchmarking tests in `judo-pipeline-performance`. |
 
-### Pipeline Generator Tests
-- `GeneratorEngineAdapterTest.java`, `GeneratorAdapterTest.java`, `GeneratorResultTest.java`
-- `EsmGeneratorAdapterTest.java`, `PsmGeneratorAdapterTest.java`, `JslGeneratorAdapterTest.java`
-- `TemplateLoaderTest.java`
+## ETL–Zeta model comparison
 
-### Pipeline Testing (Comparison)
-- `PipelineComparatorTest.java` — Comparator unit tests
-- `FullPipelineComparisonTest.java` — Full pipeline ETL vs Zeta comparison
-- `ScriptOutputValidationTest.java` — JSON output format validation
+`judo-pipeline-testing` compares ETL and Zeta transformation outputs.
+`PipelineComparator` does **order-independent** comparison — collections are
+matched by identifier, not by position — and reports typed `ModelDifference`
+values with context. Comparison modes:
 
-### Pipeline Performance
-- `PipelinePerformanceBenchmarkTest.java` — Benchmark orchestration tests
-- `PerformanceMetricsCollectorTest.java` — Metrics collection tests
-- `SyntheticModelGeneratorTest.java`, `ModelSizeProfileTest.java` — Synthetic model tests
-
-### Workflow Pipeline Tests
-- `EsmDefaultWorkflowTest.java`, `PsmDefaultWorkflowTest.java` — Workflow tests
-- `EtlAdapterTest.java`, `ZetaAdapterTest.java`, `JavaAdapterTest.java` — Adapter tests
-- `PipelineIntegrationTest.java` — Integration test
-
-## ETL-Zeta Model Comparison
-
-The `judo-pipeline-testing` module provides infrastructure for comparing ETL and Zeta transformation outputs.
-
-### PipelineComparator
-
-- **Order-independent comparison** — Collections matched by identifier, not position
-- **Typed difference reporting** — `ModelDifference` with detailed context
-- **Comparison modes**:
-  - `STRICT` — All attributes and references must match exactly
-  - `STRUCTURAL` — Element structure must match, annotation differences tolerated (default)
-  - `LENIENT` — Major structural elements must match, minor differences allowed
-
-### Running Comparison Tests
+- `STRICT` — all attributes and references must match exactly
+- `STRUCTURAL` — element structure must match, annotation differences tolerated
+  (default)
+- `LENIENT` — major structural elements must match, minor differences allowed
 
 ```bash
 # Run comparison tests
@@ -356,25 +277,131 @@ mvn test -pl judo-pipeline-testing -Dtest=FullPipelineComparisonTest
 ./run-comparison.sh
 ```
 
-## Extension Points
+## Test coverage by module
 
-### Custom Generator Adapters
+`judo-pipeline-api` carries the bulk of the unit tests: one per config type
+(`PipelineConfig`, `StageConfig`, `DialectConfig`, `GeneratorConfig`,
+`GeneratedFile`, `ValidationConfig`, `MetricsConfig`), one per enum
+(`PipelineStatus`, `TransformationEngine`, `ComparisonMode`, `ErrorCategory`,
+`PipelineStage`), the result and error models (`PipelineResult`,
+`ExecutionResult`, `ExecutionMetrics`, `PipelineError`), config processing
+(`YamlConfigLoader`, `ConfigValidator`, `ConfigException`,
+`DiscriminatorEvaluator`, configuration inheritance), the aggregator itself
+(`PipelineAggregator`, `PipelineAggregatorImpl`), and the four
+`DiscriminatorContext` variants. `judo-pipeline-core` verifies the facade,
+config translation and import wiring. `judo-pipeline-generators` covers the
+adapter base, the SPI contract, `GeneratorResult`, the ESM/PSM/JSL adapters and
+`TemplateLoader`. `judo-pipeline-testing` holds the comparator unit tests, the
+full ETL-vs-Zeta `FullPipelineComparisonTest`, and JSON script-output format
+validation. `judo-pipeline-performance` tests benchmark orchestration, metrics
+collection, and synthetic model generation with size profiles.
+`judo-tatami-workflow-pipeline` tests the ESM/PSM default workflows, the ETL,
+Zeta and Java adapters, and one end-to-end integration test.
 
-Register via Java `ServiceLoader`:
+## Extension points
+
+Register a custom generator adapter via Java `ServiceLoader`:
 
 1. Implement `hu.blackbelt.judo.pipeline.GeneratorAdapter`
 2. Create `META-INF/services/hu.blackbelt.judo.pipeline.GeneratorAdapter`
 3. List your implementation class name in that file
 4. Add the JAR to the plugin's classpath
 
-## Threading Model
+## Technology stack
 
-When `parallel: true` (ZETA engine only):
+**Core:** Epsilon Runtime (ETL/EOL model transformation engine), Judo Zeta
+(Java-native transformation engine), Eclipse Modeling Framework (EMF) as the
+metamodel foundation. **Testing:** JUnit 5, Hamcrest, Mockito. **Build:** Maven
+3.9.4+ with wrapper, Lombok annotation processing.
 
-- Stages with no inter-dependencies run concurrently in a `ForkJoinPool`
-- Stages that consume the output of an earlier stage wait for that stage to complete
-- Generator execution is always sequential and runs after all stages complete
-- `PerformanceMetricsCollector` is thread-safe; each stage writes to its own `ExecutionResult`
+### Key dependency versions
+
+```xml
+<epsilon-runtime-version>2.8.0.20251022_112123_14c440b1_develop</epsilon-runtime-version>
+<judo-tatami-core-version>1.1.4-SNAPSHOT</judo-tatami-core-version>
+<judo-tatami-base-version>1.1.6-SNAPSHOT</judo-tatami-base-version>
+<judo-tatami-jsl-version>1.1.4-SNAPSHOT</judo-tatami-jsl-version>
+<judo-tatami-client-version>1.1.0-SNAPSHOT</judo-tatami-client-version>
+<judo-zeta-version>1.0.0-SNAPSHOT</judo-zeta-version>
+<judo-meta-psm-version>1.3.0-SNAPSHOT</judo-meta-psm-version>
+<judo-meta-asm-version>1.1.4-SNAPSHOT</judo-meta-asm-version>
+<judo-meta-esm-version>1.2.0-SNAPSHOT</judo-meta-esm-version>
+<judo-meta-rdbms-version>1.0.2-SNAPSHOT</judo-meta-rdbms-version>
+<judo-meta-liquibase-version>1.0.2-SNAPSHOT</judo-meta-liquibase-version>
+<judo-meta-ui-version>1.1.0-SNAPSHOT</judo-meta-ui-version>
+<judo-meta-script-version>1.0.2-SNAPSHOT</judo-meta-script-version>
+<judo-meta-expression-version>1.0.5-SNAPSHOT</judo-meta-expression-version>
+<judo-meta-keycloak-version>1.0.1-SNAPSHOT</judo-meta-keycloak-version>
+<judo-meta-measure-version>1.0.2-SNAPSHOT</judo-meta-measure-version>
+```
+
+## Zeta transformation implementation
+
+The Zeta transformation rules themselves live in the separate transformation
+repositories (`judo-tatami-base`, `judo-tatami-client`, `judo-tatami-jsl`); this
+project only orchestrates their execution. For rule implementation detail see
+`TRANSFORMATION_PATTERNS.md` (ETL-to-Zeta conversion patterns),
+`docs/transformation/` (per-stage documentation) and `docs/fix-specs/` (known
+ETL-Zeta difference fixes).
+
+### Key Zeta patterns (summary)
+
+1. **Guards**: return `null` from the transform function to skip elements that
+   don't match
+2. **Inline consolidation**: combine several related ETL rules into a single
+   Zeta rule
+3. **ID convention**: use the `(psm/{sourceId})/{RuleName}` pattern for
+   traceability
+4. **`@Extends` with `@Primary` rules**: never use `@Extends` to reference
+   another `@Primary` rule — extend `@Abstract` rules instead
+5. **Thread-safe collections**: use synchronized helpers when running in
+   parallel mode
+
+### Performance
+
+Expected Zeta speedup over ETL — `Psm2Asm`: ~30-45x faster;
+`Rdbms2Liquibase`: ~40-50x faster.
+
+## Important notes
+
+1. **This is a pipeline aggregator** — transformation logic lives in separate
+   repos (`judo-tatami-base`, etc.)
+2. **`pipeline.yaml`** is the primary configuration mechanism for the new
+   pipeline
+3. **Legacy workflow modules** (`judo-tatami-workflow-pipeline*`) are maintained
+   for backward compatibility
+4. **ETL files remain the source of truth** for transformation logic in the
+   transformation repos
+5. **Model comparison** uses `PipelineComparator` with configurable modes
+   (`STRICT`, `STRUCTURAL`, `LENIENT`)
+6. **Zeta rules must cover all source types** — check both main types and
+   subtypes
+
+## Working agreements
+
+1. Read the codebase for the relevant files and think the problem through first.
+2. Check in before any major change and let the plan be verified.
+3. Give a high-level explanation of what changed at every step.
+4. Keep every task and code change as simple as possible — avoid massive or
+   complex changes, touch as little code as possible. Everything is about
+   simplicity.
+5. Maintain a documentation file describing how the architecture works inside and
+   out.
+6. Never speculate about code you have not opened. If the user references a
+   specific file, you MUST read it before answering. Investigate and read the
+   relevant files BEFORE answering questions about the codebase; make no claims
+   about code before investigating unless you are certain. Give grounded,
+   hallucination-free answers.
+7. Implement with TDD: write or update tests first to define expected behaviour,
+   verify they fail, then write the minimal implementation to make them pass.
+8. Apply DRY: extract reusable logic into separate classes, utilities, or
+   components; if the same pattern appears in several places, refactor it into a
+   shared helper.
+
+## OpenSpec usage
+
+This project uses OpenSpec for change management. See `openspec/AGENTS.md` for
+creating proposals, the change workflow, and spec format conventions.
 
 ## Documentation
 
@@ -392,69 +419,85 @@ When `parallel: true` (ZETA engine only):
 | [Transformation Docs](docs/transformation/) | Per-stage transformation rule documentation |
 | [Fix Specs](docs/fix-specs/) | ETL-Zeta difference fix specifications |
 
-## Example Configurations
+## Related projects
 
-Located in `judo-pipeline-examples/configs/`:
-- `pipeline-full.yaml` — All stages, generators, validation, and metrics enabled
-- `pipeline-minimal.yaml` — Minimal pipeline configuration
-- `pipeline-comparison.yaml` — ETL vs Zeta comparison setup
-- `pipeline-benchmark.yaml` — Performance benchmarking setup
-- `pipeline-rest-only.yaml` — REST API generation only
-- `pipeline-ui-only.yaml` — UI generation only
-
-## Related Projects
-
-- **judo-zeta** — High-performance Zeta validation and transformation framework
-- **judo-tatami-core** — Core transformation framework and infrastructure
-- **judo-tatami-base** — PSM/ASM pipeline (psm2asm, asm2rdbms, rdbms2liquibase, etc.)
+- **judo-zeta** — high-performance Zeta validation and transformation framework
+- **judo-tatami-core** — shared transformation substrate (workflow engine,
+  trace, transformation context)
+- **judo-tatami-base** — PSM/ASM pipeline (psm2asm, asm2rdbms, rdbms2liquibase,
+  etc.)
 - **judo-tatami-client** — UI/client pipeline (esm2ui, ui-validation)
 - **judo-tatami-jsl** — JSL language front-end (jsl2psm, jsl2ui)
-- **judo-ng/models** — All metamodel definitions:
-  - **judo-meta-esm** — Enterprise Service Model metamodel
-  - **judo-meta-psm** — Platform Specific Model metamodel
-  - **judo-meta-asm** — Abstract Semantic Model metamodel
-  - **judo-meta-rdbms** — RDBMS metamodel
-  - **judo-meta-script** — Script metamodel
-  - **judo-meta-liquibase** — Liquibase metamodel
-  - **judo-meta-keycloak** — Keycloak metamodel
-  - **judo-meta-measure** — Measure metamodel
-  - **judo-meta-expression** — Expression metamodel (and ESM/PSM/ASM variants)
-  - **judo-meta-ui** — UI metamodel
-- **judo-community** — Parent aggregator project
+- **judo-ng/models** — all metamodel definitions: **judo-meta-esm** (Enterprise
+  Service Model), **judo-meta-psm** (Platform Specific Model), **judo-meta-asm**
+  (Abstract Semantic Model), **judo-meta-rdbms**, **judo-meta-script**,
+  **judo-meta-liquibase**, **judo-meta-keycloak**, **judo-meta-measure**,
+  **judo-meta-expression** (and its ESM/PSM/ASM variants), **judo-meta-ui**
+- **judo-community** — parent aggregator project
 
-## OpenSpec Usage
+<!-- dox-doctrine -->
+## Documentation Update Protocol (WRITE discipline)
 
-This project uses OpenSpec for change management. See `openspec/AGENTS.md` for:
-- Creating proposals
-- Change workflow
-- Spec format conventions
+Per-directory `AGENTS.md` files form a tree. Each directory `AGENTS.md` is the
+per-file record for the files in that directory. This module-root `AGENTS.md`
+holds doctrine + architecture pointers only — never a per-file index.
 
-## Zeta Transformation Implementation
+**Keep the root lean.** This file loads into every agent turn — every byte costs
+tokens on every turn. A verbose root file buries the rules the model must follow
+(signal dilution) and measurably degrades adherence; a lean file keeps doctrine
+salient. Default assumption: your update does NOT belong in the root — route it
+by the table below.
 
-The actual Zeta transformation rules live in the separate transformation repositories (judo-tatami-base, judo-tatami-client, judo-tatami-jsl). This pipeline project orchestrates their execution. For Zeta rule implementation details, see:
-- `TRANSFORMATION_PATTERNS.md` — Comprehensive ETL-to-Zeta conversion patterns
-- `docs/transformation/` — Per-stage transformation documentation
-- `docs/fix-specs/` — Known ETL-Zeta difference fixes
+**Route every doc update by kind:**
 
-### Key Zeta Patterns (Summary)
+| Kind of update | Goes in |
+|---|---|
+| New file in a directory, or its per-file detail / change history | Nearest directory `AGENTS.md`. Add a `` | `<basename>` | <purpose> | `` row, path-alphabetical. |
+| Data flow, protocol, architecture rationale | `docs/architecture.md` or a `docs/<topic>.md` |
+| End-user / developer setup | `README.md` |
+| Cross-cutting rule every agent needs every turn (rare) | this module-root `AGENTS.md` |
 
-1. **Guards**: Return `null` from the transform function to skip elements that don't match
-2. **Inline consolidation**: Combine multiple related ETL rules into a single Zeta rule
-3. **ID convention**: Use `(psm/{sourceId})/{RuleName}` pattern for traceability
-4. **@Extends with @Primary rules**: Never use `@Extends` to reference another `@Primary` rule — extend `@Abstract` rules instead
-5. **Thread-safe collections**: Use synchronized helpers when running in parallel mode
+**Read before editing (chain walk).** Before editing a file, read the nearest
+`AGENTS.md` chain root→leaf so you know the file's recorded purpose, contracts,
+and change history. Do not edit blind.
 
-### Performance
+**Update after editing (closeout pass).** After changing a file, update its row
+in the nearest directory `AGENTS.md`: find the file's row, update its purpose in
+place; if absent, add it in path-alphabetical order. New directory → scaffold
+its `AGENTS.md`. One row per file. The purpose carries a one-line summary, key
+exported symbols, contracts/invariants, and `See change: <id>` history.
 
-Expected Zeta speedup over ETL:
-- **Psm2Asm**: ~30-45x faster
-- **Rdbms2Liquibase**: ~40-50x faster
+**Row style (caveman).** Short declarative fragments. Drop articles. Subject →
+verb → object, present tense. One fact per row. Prefer concrete tokens (paths,
+symbols, env vars) over prose. Keep identifiers verbatim.
 
-## Important Notes
+**Size rule — split an over-large directory `AGENTS.md` file-based.** pi
+auto-injects a directory `AGENTS.md` on every turn when cwd sits at/below it, so
+an over-large directory `AGENTS.md` is not supported. Split it file-based: a row
+exceeding the length threshold promotes to a per-file `<File>.AGENTS.md`
+sidecar carrying that file's full detail (including every `See change:`). The
+sidecar is pull-only — its name is not `AGENTS.md`, so pi never auto-injects it
+— yet it stays search-indexed (`agents` doc_type). The directory `AGENTS.md`
+keeps a one-line summary plus a `→ see `<File>.AGENTS.md`` pointer. Rows within
+the threshold stay verbatim (lossless).
 
-1. **This is a pipeline aggregator** — transformation logic lives in separate repos (judo-tatami-base, etc.)
-2. **pipeline.yaml** is the primary configuration mechanism for the new pipeline
-3. **Legacy workflow modules** (`judo-tatami-workflow-pipeline*`) are maintained for backward compatibility
-4. **ETL files remain the source of truth** for transformation logic in the transformation repos
-5. **Model comparison** uses `PipelineComparator` with configurable modes (`STRICT`, `STRUCTURAL`, `LENIENT`)
-6. **Zeta rules must cover all source types** — check both main types and subtypes
+## Finding docs (READ discipline)
+
+`kb_*` tools are faster and cheaper than raw search — they return a one-line
+purpose + key exports per file, not raw bytes. **This fires on the ACTION, not
+the intent** — before you `grep`/`rg` for a symbol, `cat`/read a file to learn
+what it does, or chase an import, the kb call goes first. It fires **even
+mid-task when you already know the file**; knowing the file does not exempt you.
+When your reflex is the left column, run the right column instead:
+
+| You're about to… | Do this FIRST instead |
+|---|---|
+| `grep -rn "SymbolName" src/` — find where a fn / type / const lives | `kb_search --doc-type agents "SymbolName"` — tree indexes key exports per file |
+| `grep -rn "feature\|topic" src/` — how does X work / where's X handled | `kb_search "feature topic"` |
+| `cat` / read a file just to learn its purpose before editing | `kb agents <path>` — one-line purpose + exports + change history |
+| chase imports / callers across files | `kb_neighbors <path\|heading>` |
+| read one doc section in full | `kb_get <path> <section>` |
+
+**Fall-through (explicit):** if the kb call returns nothing relevant, `rg` /
+source read is allowed — then add the missing directory `AGENTS.md` row per the
+WRITE discipline. kb does NOT replace grep; it goes first.
