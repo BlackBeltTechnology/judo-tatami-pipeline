@@ -9,5 +9,5 @@ workflow is always a lambda `WorkflowFactory`.
 | File | Purpose |
 |---|---|
 | `ConfigTranslatorTest.java` | Pins `ConfigTranslator`'s `PipelineConfig` → `PipelineParameters` mapping → see `ConfigTranslatorTest.AGENTS.md`. |
-| `ImportVerificationTest.java` | Single-assertion guard that `judo-pipeline-core` can reach the workflow-pipeline types across the module boundary: `AbstractPipelineWorkflow`, `ZetaPipelineWorkflow`, `EpsilonPipelineWorkflow`, `PipelineParameters`, `TransformationContext`. Compile-time dependency check expressed as a runtime `isNotNull()`; it fails as a build error when a POM dependency or an OSGi export is dropped, long before any behavioural test reaches it. |
+| `ImportVerificationTest.java` | Compile-time reachability guard for workflow-pipeline types (`AbstractPipelineWorkflow`, `ZetaPipelineWorkflow`, `EpsilonPipelineWorkflow`, `PipelineParameters`, `TransformationContext`) across the module boundary → see `ImportVerificationTest.java.AGENTS.md` |
 | `PipelineFacadeTest.java` | Spec for `PipelineFacade.withEsm(config, factory)` — creation order, null rejection, failure containment, context lifecycle → see `PipelineFacadeTest.AGENTS.md`. |

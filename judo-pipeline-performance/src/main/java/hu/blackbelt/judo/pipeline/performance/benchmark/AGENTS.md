@@ -4,5 +4,5 @@ Benchmark driver comparing ETL against Zeta, and the immutable record of one run
 
 | File | Purpose |
 |---|---|
-| `BenchmarkResult.java` | Immutable record of one model/engine benchmark. Exports `getModelName()`, `getSizeProfile()`, `getEngine()`, `getMedianMs()`, `getMinMs()`, `getMaxMs()`, `getStdDevMs()`, `getPeakMemoryMb()`, `getThroughputPerSecond()`, `getIterations()`, `isFailed()`, `getErrorMessage()`, `builder()`. Median, not mean, is the headline number. A failed run is still a result object: consumers must check `isFailed()` before trusting the timing fields, which stay at their `0` defaults. |
-| `PipelinePerformanceBenchmark.java` | Runs the pipeline under both `ETL` and `ZETA` and emits `BenchmarkResult`s. Exports `runSynthetic()` — two results per configured entity count, one per engine — and `runRealModels()`, which scans `realModelsBaseDir` and skips unreadable models with a warning rather than aborting. Builder defaults: `warmupIterations = 2`, `measureIterations = 3`, `entityCounts = {10, 100, 500, 1000}`, `memoryProfiling = false`, `syntheticOutputDir = target/synthetic-models`. Warmup iterations are discarded to damp JIT variance. |
+| `BenchmarkResult.java` | Immutable one-run record; headline `getMedianMs()`; `isFailed()` gates timing fields, which stay `0` → see `BenchmarkResult.java.AGENTS.md` |
+| `PipelinePerformanceBenchmark.java` | `runSynthetic()`/`runRealModels()` under `ETL`+`ZETA` emit `BenchmarkResult`s; warmup iterations discarded → see `PipelinePerformanceBenchmark.java.AGENTS.md` |
