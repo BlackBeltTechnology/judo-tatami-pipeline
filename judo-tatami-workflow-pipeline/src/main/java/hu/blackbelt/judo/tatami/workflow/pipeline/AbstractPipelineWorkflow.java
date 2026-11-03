@@ -260,11 +260,17 @@ public abstract class AbstractPipelineWorkflow {
                     .execute(
                             Optional.of(aNewParallelFlow()
                                     .named("Source Validations")
-                                    .execute(Stream.of(validateEsmWork, validatePsmWork))
+                                    .execute(Stream.of(validateEsmWork))
                                     .build()),
                             Optional.of(aNewParallelFlow()
                                     .named("ESM Transformations")
                                     .execute(Stream.of(esm2PsmWork, esm2UiWork))
+                                    .build()),
+                            // PSM validation needs the PSM produced by esm2psm (or the loaded source PSM when
+                            // esm2psm is ignored); it used to run before esm2psm and failed for ESM input.
+                            Optional.of(aNewParallelFlow()
+                                    .named("PSM Validations")
+                                    .execute(Stream.of(validatePsmWork))
                                     .build()),
                             Optional.of(aNewParallelFlow()
                                     .named("PSM Transformations")
@@ -291,8 +297,9 @@ public abstract class AbstractPipelineWorkflow {
             workflow = aNewSequentialFlow()
                     .named("Full Pipeline (sequential)")
                     .execute(Stream.concat(
-                            Stream.of(validateEsmWork, validatePsmWork,
+                            Stream.of(validateEsmWork,
                                     esm2PsmWork, esm2UiWork,
+                                    validatePsmWork,
                                     psm2AsmWork, psm2MeasureWork,
                                     validateAsmWork,
                                     asm2ExpressionWork, expressionValidationWork,

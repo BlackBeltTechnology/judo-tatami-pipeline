@@ -1,6 +1,13 @@
 # pipeline-minimal.yaml
 # Minimal pipeline configuration — runs all stages with ETL engine, no generators.
 # Suitable as a quick smoke test.
+#
+# engine: ETL needs the optional ETL/EVL add-ons (split-etl-artifacts). Add them as a plugin dependency:
+#   <plugin> … <dependencies><dependency>
+#     <groupId>hu.blackbelt.judo.tatami</groupId><artifactId>judo-tatami-workflow-pipeline-etl</artifactId>
+#     <version>${judo-tatami-pipeline-version}</version><type>pom</type>
+#   </dependency></dependencies> </plugin>
+# Without them each ETL stage fails with EtlEngineMissingException naming the missing artifact.
 
 engine: ETL
 parallel: false

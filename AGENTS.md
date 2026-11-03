@@ -58,6 +58,7 @@ activated by `skipModules != true` — i.e. active by default, suppressed with
   judo-pipeline-maven-plugin
   judo-pipeline-generators
   judo-tatami-workflow-pipeline
+  judo-tatami-workflow-pipeline-etl
   judo-pipeline-testing
   judo-pipeline-performance
   judo-pipeline-examples
@@ -70,7 +71,8 @@ activated by `skipModules != true` — i.e. active by default, suppressed with
 | `judo-pipeline-core` | jar | The bridge from the YAML-driven API to the workflow pipeline: `PipelineFacade` implements `PipelineAggregator`, `ConfigTranslator` maps `PipelineConfig` → `PipelineParameters`, `WorkflowFactory` picks the Zeta or ETL workflow, `WorkflowRunner` executes it. Generators run as Work classes *inside* the workflow, not as a post-pipeline step; the caller reads the resulting models off `getTransformationContext()`. |
 | `judo-pipeline-maven-plugin` | maven-plugin | The build-time entry point — the six Mojos listed above bind the pipeline into a Maven lifecycle and accept `-D` overrides. |
 | `judo-pipeline-generators` | jar | Generator engine adapters discovered at runtime: `GeneratorEngineAdapter` as the base, `EsmGeneratorAdapter` / `PsmGeneratorAdapter` / `JslGeneratorAdapter` / `UiGeneratorAdapter` per source language, and `TemplateLoader` for template discovery. |
-| `judo-tatami-workflow-pipeline` | bundle (OSGi) | The workflow implementation the facade drives, kept for backward compatibility: `AbstractPipelineWorkflow` with `EpsilonPipelineWorkflow` / `ZetaPipelineWorkflow`, the `DefaultWorkflow` family (`EsmDefaultWorkflow`, `PsmDefaultWorkflow`), the per-engine `EtlTransformationAdapter` / `ZetaTransformationAdapter` / `JavaTransformationAdapter`, and `WorkflowMetrics` with `DefaultWorkflowMetricsCollector`. |
+| `judo-tatami-workflow-pipeline` | bundle (OSGi) | The workflow implementation the facade drives, kept for backward compatibility (artifactId is `judo-tatami-workflow`, colliding with `judo-tatami`'s module of that name; no Epsilon engine — ETL add-ons come via the `-etl` aggregate): `AbstractPipelineWorkflow` with `EpsilonPipelineWorkflow` / `ZetaPipelineWorkflow`, the `DefaultWorkflow` family (`EsmDefaultWorkflow`, `PsmDefaultWorkflow`), the per-engine `EtlTransformationAdapter` / `ZetaTransformationAdapter` / `JavaTransformationAdapter`, and `WorkflowMetrics` with `DefaultWorkflowMetricsCollector`. |
+| `judo-tatami-workflow-pipeline-etl` | pom | Aggregate of the 11 optional `-etl` (Epsilon ETL/EVL) add-ons. One `<type>pom</type>` dependency makes `EpsilonPipelineWorkflow` / `engine: ETL` / DUAL runnable; core carries no Epsilon engine, else `EtlEngineMissingException`. Test-scope dep of `judo-pipeline-testing`; plugin dependency for `engine: ETL`. |
 | `judo-pipeline-testing` | jar | The ETL↔Zeta equivalence harness: `PipelineComparator` diffs the two engines' outputs into `ComparisonResult` / `ModelDifference`, and `ExternalModelDiscovery` scans directories for model files to feed it. |
 | `judo-pipeline-performance` | jar | Benchmarking and profiling: `PipelinePerformanceBenchmark` orchestrates runs into `BenchmarkResult`, `PerformanceMetricsCollector` samples time and memory, `SyntheticModelGenerator` with `ModelSizeProfile` fabricates inputs at chosen scales, `HtmlReportGenerator` renders the report. |
 | `judo-pipeline-examples` | jar | Carries no Java — ships the reference `pipeline.yaml` files under `configs/` (`pipeline-full`, `pipeline-minimal`, `pipeline-comparison`, `pipeline-benchmark`, `pipeline-rest-only`, `pipeline-ui-only`) as a resource artifact. |
@@ -244,7 +246,7 @@ mvn clean test
 
 | Profile | Purpose |
 |---|---|
-| `modules` | Active unless `-DskipModules=true`. Supplies the nine-module reactor listed above. |
+| `modules` | Active unless `-DskipModules=true`. Supplies the ten-module reactor listed above. |
 | `generate-checksum` | Checksum generation for the built artifacts. |
 | `sign-artifacts` | GPG artifact signing via sign-maven-plugin. |
 | `release-dummy` | Deploy to local `/tmp/` filesystem (testing). |

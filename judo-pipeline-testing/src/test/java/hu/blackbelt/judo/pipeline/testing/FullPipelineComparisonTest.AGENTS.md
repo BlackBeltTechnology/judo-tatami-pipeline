@@ -40,3 +40,5 @@ misreading it — the JSON report is the actual output.
   it too or the totals double-count.
 - `printSummaryTable` and `writeJsonResults` are private; the JSON shape they
   emit is pinned by `ScriptOutputValidationTest`.
+
+**Classpath:** the Epsilon side needs the `judo-tatami-workflow-pipeline-etl` aggregate (test-scope, `<type>pom</type>` in `judo-pipeline-testing/pom.xml`); core carries no Epsilon engine. See change: split-etl-artifacts.

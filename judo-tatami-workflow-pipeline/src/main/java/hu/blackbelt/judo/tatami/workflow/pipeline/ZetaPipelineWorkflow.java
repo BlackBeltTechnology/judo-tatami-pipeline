@@ -85,7 +85,7 @@ public class ZetaPipelineWorkflow extends AbstractPipelineWorkflow {
                 .generateDefaultTransferObjectTypes(p.isGenerateDefaultTransferObjectTypes())
                 .build());
         transformationContext.put(esm2UiWorkParameter()
-                .transformationMode(hu.blackbelt.judo.tatami.esm2ui.TransformationMode.ZETA)
+                .transformationMode(TransformationMode.ZETA)
                 .useCache(p.getUseCache())
                 .parallel(p.getRunInParallel())
                 .build());

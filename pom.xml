@@ -610,6 +610,69 @@
                 <version>${judo-tatami-version}</version>
             </dependency>
 
+            <!-- ETL/EVL add-ons (split-etl-artifacts) -->
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-psm2asm-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-psm2measure-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-asm2rdbms-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-asm2keycloak-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-rdbms2liquibase-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-psm-validation-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-asm-validation-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-expression-asm-validation-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-esm2psm-etl</artifactId>
+                <version>${judo-tatami-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-esm-validation-etl</artifactId>
+                <version>${judo-tatami-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-esm2ui-etl</artifactId>
+                <version>${judo-tatami-client-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-workflow-pipeline-etl</artifactId>
+                <version>${revision}</version>
+                <type>pom</type>
+            </dependency>
+
             <dependency>
                 <groupId>hu.blackbelt.judo.tatami</groupId>
                 <artifactId>judo-tatami-psm2asm</artifactId>
@@ -1232,6 +1295,7 @@
                 <module>judo-pipeline-maven-plugin</module>
                 <module>judo-pipeline-generators</module>
                 <module>judo-tatami-workflow-pipeline</module>
+                <module>judo-tatami-workflow-pipeline-etl</module>
                 <module>judo-pipeline-testing</module>
                 <module>judo-pipeline-performance</module>
                 <module>judo-pipeline-examples</module>

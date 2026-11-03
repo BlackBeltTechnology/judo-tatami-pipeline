@@ -13,6 +13,13 @@
     <name>JUDO Pipeline Testing</name>
     <description>Testing utilities and integration tests for the JUDO Pipeline</description>
     <dependencies>
+        <!-- ETL/EVL engines for EpsilonPipelineWorkflow in the ETL-vs-Zeta comparison tests (split-etl-artifacts) -->
+        <dependency>
+            <groupId>hu.blackbelt.judo.tatami</groupId>
+            <artifactId>judo-tatami-workflow-pipeline-etl</artifactId>
+            <type>pom</type>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>hu.blackbelt.judo.tatami</groupId>
             <artifactId>judo-pipeline-api</artifactId>
