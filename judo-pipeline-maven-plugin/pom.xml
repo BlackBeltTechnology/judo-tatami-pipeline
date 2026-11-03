@@ -111,7 +111,7 @@
         <!-- Workflow pipeline (ZetaPipelineWorkflow, EpsilonPipelineWorkflow, DefaultWorkflowSave) -->
         <dependency>
             <groupId>hu.blackbelt.judo.tatami</groupId>
-            <artifactId>judo-tatami-workflow</artifactId>
+            <artifactId>judo-tatami-workflow-pipeline</artifactId>
             <version>${revision}</version>
         </dependency>
 

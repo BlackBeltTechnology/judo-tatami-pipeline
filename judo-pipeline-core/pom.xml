@@ -20,7 +20,7 @@
         </dependency>
         <dependency>
             <groupId>hu.blackbelt.judo.tatami</groupId>
-            <artifactId>judo-tatami-workflow</artifactId>
+            <artifactId>judo-tatami-workflow-pipeline</artifactId>
             <version>${revision}</version>
         </dependency>
         <dependency>
