@@ -908,20 +908,20 @@ if (cloned != null) {
 
 ```bash
 # Run specific test - fast iteration
-mvn -f judo-tatami-esm2ui/pom.xml test -Dtest=Esm2UiOperationsTest#testCallOperationActions
+mvn -f judo-tatami-esm2ui-etl/pom.xml test -Dtest=Esm2UiOperationsTest#testCallOperationActions
 
 # Run full test suite
-mvn -f judo-tatami-esm2ui/pom.xml test
+mvn -f judo-tatami-esm2ui-etl/pom.xml test
 
 # Check orphan details
-mvn -f judo-tatami-esm2ui/pom.xml test -Dtest=Esm2UiOperationsTest 2>&1 | grep -E "(ORPHAN|root element)"
+mvn -f judo-tatami-esm2ui-etl/pom.xml test -Dtest=Esm2UiOperationsTest 2>&1 | grep -E "(ORPHAN|root element)"
 ```
 
 ### Phase 2: External Model with Strict XMI ID Comparison (REQUIRED)
 
 ```bash
 # Strict comparison with ETL baseline using real-world model
-mvn -f judo-tatami-esm2ui/pom.xml test -Dtest=RackInspectBenchmarkTest -Pperformance
+mvn -f judo-tatami-esm2ui-etl/pom.xml test -Dtest=RackInspectBenchmarkTest -Pperformance
 
 # Or from project root
 mvn test -pl judo-tatami-esm2ui -Dtest=RackInspectBenchmarkTest -Pperformance
