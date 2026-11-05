@@ -20,6 +20,7 @@ package hu.blackbelt.judo.tatami.workflow.pipeline;
  * #L%
  */
 
+import hu.blackbelt.judo.pipeline.GeneratorWorkConfig;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NonNull;
@@ -66,6 +67,9 @@ public class PipelineParameters {
 
     @Builder.Default
     private Boolean ignoreScript2Operation = false;
+
+    @Builder.Default
+    private Boolean ignoreEsm2Ui = false;
 
     // --- RDBMS dialects ---
 
@@ -135,5 +139,10 @@ public class PipelineParameters {
 
     @Builder.Default
     private Boolean useCache = true;
+
+    // --- Generator Work configurations ---
+
+    @Singular("generator")
+    private List<GeneratorWorkConfig> generators;
 
 }

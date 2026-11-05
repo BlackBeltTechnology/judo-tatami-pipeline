@@ -61,45 +61,45 @@
         <surefire-version>3.5.1</surefire-version>
 
         <liquibase-version>4.4.3</liquibase-version>
-        <epsilon-runtime-version>2.8.0.20251022_112123_14c440b1_develop</epsilon-runtime-version>
+        <epsilon-runtime-version>2.8.0.20260312_044533_9e4fdaca_develop</epsilon-runtime-version>
 
-        <java-embedded-compiler-version>1.1.0.20251022_091344_89e2d765_develop</java-embedded-compiler-version>
+        <java-embedded-compiler-version>1.1.0.20260312_044623_dcc18ab8_develop</java-embedded-compiler-version>
 
-        <judo-tatami-core-version>1.1.4.20251224_074132_b711c2de_feature_JNG_6349_AddZetaValidatiob</judo-tatami-core-version>
-        <judo-tatami-util-version>1.0.0.20251205_154449_952712c1_develop</judo-tatami-util-version>
-        <judo-tatami-base-version>1.1.6-SNAPSHOT</judo-tatami-base-version>
-        <judo-tatami-jsl-version>1.1.4-SNAPSHOT</judo-tatami-jsl-version>
-        <judo-tatami-client-version>1.1.0-SNAPSHOT</judo-tatami-client-version>
-        <judo-tatami-version>1.1.0-SNAPSHOT</judo-tatami-version>
+        <judo-tatami-core-version>1.1.4.20261103_232959_4c567754_feature_JNG_6349_AddZetaValidatiob</judo-tatami-core-version>
+        <judo-tatami-util-version>1.0.0.20261103_233047_7989f58f_feature_JNG_6349_AddZetaValidatiob</judo-tatami-util-version>
+        <judo-tatami-base-version>1.1.6.20261104_004642_efa27143_feature_JNG_6349_AddZetaValidatiob</judo-tatami-base-version>
+        <judo-tatami-jsl-version>1.1.4.20261105_085914_c968cba3_feature_JNG_6349_AddZetaValidatiob</judo-tatami-jsl-version>
+        <judo-tatami-client-version>1.1.0.20261105_085918_e014de75_feature_JNG_6349_AddZetaValidatiob</judo-tatami-client-version>
+        <judo-tatami-version>1.1.0.20261105_091557_a3c6c289_feature_JNG_6349_AddZetaValidatiob</judo-tatami-version>
 
         <!-- Zeta framework version - using SNAPSHOT for local development -->
-        <judo-zeta-version>1.0.0-SNAPSHOT</judo-zeta-version>
+        <judo-zeta-version>1.0.0.20261103_232955_e4f2b661_feature_JNG_6349_AddZetaValidatiob</judo-zeta-version>
 
         <!-- Model versions -->
-        <judo-meta-rdbms-version>1.0.2-SNAPSHOT</judo-meta-rdbms-version>
-        <judo-meta-esm-version>1.2.0-SNAPSHOT</judo-meta-esm-version>
-        <judo-meta-psm-version>1.3.0-SNAPSHOT</judo-meta-psm-version>
-        <judo-meta-ui-version>1.1.0-SNAPSHOT</judo-meta-ui-version>
-        <judo-meta-jql-version>1.0.4.20251205_154635_81b4b882_develop</judo-meta-jql-version>
-        <judo-meta-jcl-version>1.0.2.20251205_155407_88eb703c_develop</judo-meta-jcl-version>
-        <judo-meta-script-version>1.0.2.20251206_041359_c0429a17_develop</judo-meta-script-version>
-        <judo-meta-asm-version>1.1.4.20251205_154624_2fdb4716_develop</judo-meta-asm-version>
-        <judo-meta-expression-version>1.0.5.20251205_155357_d22b0b04_develop</judo-meta-expression-version>
-        <judo-meta-expression-asm-version>1.0.5-SNAPSHOT</judo-meta-expression-asm-version>
-        <judo-meta-expression-esm-version>1.0.2-SNAPSHOT</judo-meta-expression-esm-version>
-        <judo-meta-expression-psm-version>1.0.5-SNAPSHOT</judo-meta-expression-psm-version>
-        <judo-meta-measure-version>1.0.2.20251205_154651_bd206aad_develop</judo-meta-measure-version>
-        <judo-meta-liquibase-version>1.0.2-SNAPSHOT</judo-meta-liquibase-version>
-        <judo-meta-keycloak-version>1.0.1-SNAPSHOT</judo-meta-keycloak-version>
-        <judo-dispatcher-api-version>1.0.3.20250605_191812_7164733f_develop</judo-dispatcher-api-version>
-        <judo-script-codegen-version>1.1.0.20251206_042233_f905a3f7_develop</judo-script-codegen-version>
-        <judo-dao-api-version>1.0.4.20250605_192947_c2e81b28_develop</judo-dao-api-version>
-        <judo-sdk-common-version>1.0.4.20251205_155027_6ba855ed_develop</judo-sdk-common-version>
-        <judo-operation-utils-version>1.1.3-SNAPSHOT</judo-operation-utils-version>
+        <judo-meta-rdbms-version>1.0.2.20261103_233447_e2d5baa4_feature_JNG_6349_AddZetaValidatiob</judo-meta-rdbms-version>
+        <judo-meta-esm-version>1.2.0.20261105_084617_6be5c643_feature_JNG_6349_AddZetaValidatiob</judo-meta-esm-version>
+        <judo-meta-psm-version>1.3.0.20261103_233608_4a6ea90e_feature_JNG_6349_AddZetaValidatiob</judo-meta-psm-version>
+        <judo-meta-ui-version>1.1.0.20261105_084611_10ea41cf_feature_JNG_6349_AddZetaValidatiob</judo-meta-ui-version>
+        <judo-meta-jql-version>1.0.4.20260312_044738_20a09856_develop</judo-meta-jql-version>
+        <judo-meta-jcl-version>1.0.2.20260312_045054_5e986c84_develop</judo-meta-jcl-version>
+        <judo-meta-script-version>1.0.2.20261105_090340_684200bb_feature_JNG_6349_AddZetaValidatiob</judo-meta-script-version>
+        <judo-meta-asm-version>1.1.4.20261103_233209_1d600ba5_feature_JNG_6349_AddZetaValidatiob</judo-meta-asm-version>
+        <judo-meta-expression-version>1.0.5.20261103_233912_d45144f7_feature_JNG_6349_AddZetaValidatiob</judo-meta-expression-version>
+        <judo-meta-expression-asm-version>1.0.5.20261103_234238_a5901cf7_feature_JNG_6349_AddZetaValidatiob</judo-meta-expression-asm-version>
+        <judo-meta-expression-esm-version>1.0.2.20261105_085918_4a9cba84_feature_JNG_6349_AddZetaValidatiob</judo-meta-expression-esm-version>
+        <judo-meta-expression-psm-version>1.0.5.20261103_234230_459f4e35_feature_JNG_6349_AddZetaValidatiob</judo-meta-expression-psm-version>
+        <judo-meta-measure-version>1.0.2.20261103_233614_dd7c37db_feature_JNG_6349_AddZetaValidatiob</judo-meta-measure-version>
+        <judo-meta-liquibase-version>1.0.2.20261103_233219_79331be6_feature_JNG_6349_AddZetaValidatiob</judo-meta-liquibase-version>
+        <judo-meta-keycloak-version>1.0.1.20261103_233212_f93e1fba_feature_JNG_6349_AddZetaValidatiob</judo-meta-keycloak-version>
+        <judo-dispatcher-api-version>1.0.3.20260311_104219_ef26bd53_develop</judo-dispatcher-api-version>
+        <judo-script-codegen-version>1.1.0.20261105_091316_e1661455_feature_JNG_6349_AddZetaValidatiob</judo-script-codegen-version>
+        <judo-dao-api-version>1.0.4.20260311_102800_7e7131d1_develop</judo-dao-api-version>
+        <judo-sdk-common-version>1.0.4.20261104_004543_495afab9_feature_JNG_6349_AddZetaValidatiob</judo-sdk-common-version>
+        <judo-operation-utils-version>1.1.3.20261103_233649_3a4e2411_feature_JNG_6349_AddZetaValidatiob</judo-operation-utils-version>
 
         <!-- <cxf-jaxrs-application-manager-version>0.7.1.20251022_061156_c25d31f6_develop</cxf-jaxrs-application-manager-version> -->
-        <osgi-utils-version>1.1.1.20251022_091331_32e8ad08_develop</osgi-utils-version>
-        <karaf-features-version>2.0.2.20251022_061140_127091e3_develop</karaf-features-version>
+        <osgi-utils-version>1.1.1.20260312_044531_b5e27500_develop</osgi-utils-version>
+        <karaf-features-version>2.0.2.20260311_090833_f7f05880_develop</karaf-features-version>
 
         <xtext-version>2.39.0</xtext-version>
 
@@ -403,6 +403,11 @@
             </dependency>
             <dependency>
                 <groupId>hu.blackbelt.judo.meta</groupId>
+                <artifactId>hu.blackbelt.judo.meta.ui.model</artifactId>
+                <version>${judo-meta-ui-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.meta</groupId>
                 <artifactId>hu.blackbelt.judo.meta.esm.model.northwind</artifactId>
                 <version>${judo-meta-esm-version}</version>
                 <scope>test</scope>
@@ -605,6 +610,69 @@
                 <version>${judo-tatami-version}</version>
             </dependency>
 
+            <!-- ETL/EVL add-ons (split-etl-artifacts) -->
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-psm2asm-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-psm2measure-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-asm2rdbms-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-asm2keycloak-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-rdbms2liquibase-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-psm-validation-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-asm-validation-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-expression-asm-validation-etl</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-esm2psm-etl</artifactId>
+                <version>${judo-tatami-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-esm-validation-etl</artifactId>
+                <version>${judo-tatami-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-esm2ui-etl</artifactId>
+                <version>${judo-tatami-client-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-workflow-pipeline-etl</artifactId>
+                <version>${revision}</version>
+                <type>pom</type>
+            </dependency>
+
             <dependency>
                 <groupId>hu.blackbelt.judo.tatami</groupId>
                 <artifactId>judo-tatami-psm2asm</artifactId>
@@ -686,7 +754,7 @@
             <dependency>
                 <groupId>com.google.code.gson</groupId>
                 <artifactId>gson</artifactId>
-                <version>2.1</version>
+                <version>2.10.1</version>
             </dependency>
 
             <dependency>
@@ -1227,6 +1295,7 @@
                 <module>judo-pipeline-maven-plugin</module>
                 <module>judo-pipeline-generators</module>
                 <module>judo-tatami-workflow-pipeline</module>
+                <module>judo-tatami-workflow-pipeline-etl</module>
                 <module>judo-pipeline-testing</module>
                 <module>judo-pipeline-performance</module>
                 <module>judo-pipeline-examples</module>
