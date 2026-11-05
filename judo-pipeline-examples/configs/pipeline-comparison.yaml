@@ -8,6 +8,13 @@
 #   3. Compare outputs using the configured comparison mode
 #
 # Set pipeline.comparisonMode to STRICT | STRUCTURAL | LENIENT
+#
+# engine: ETL needs the optional ETL/EVL add-ons (split-etl-artifacts). Add them as a plugin dependency:
+#   <plugin> … <dependencies><dependency>
+#     <groupId>hu.blackbelt.judo.tatami</groupId><artifactId>judo-tatami-workflow-pipeline-etl</artifactId>
+#     <version>${judo-tatami-pipeline-version}</version><type>pom</type>
+#   </dependency></dependencies> </plugin>
+# Without them each ETL stage fails with EtlEngineMissingException naming the missing artifact.
 
 engine: ETL
 parallel: true

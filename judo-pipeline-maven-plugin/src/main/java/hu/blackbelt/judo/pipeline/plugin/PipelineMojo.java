@@ -20,39 +20,46 @@ package hu.blackbelt.judo.pipeline.plugin;
  * #L%
  */
 
-import hu.blackbelt.judo.pipeline.ConfigException;
-import hu.blackbelt.judo.pipeline.PipelineAggregator;
-import hu.blackbelt.judo.pipeline.PipelineConfig;
-import hu.blackbelt.judo.pipeline.PipelineError;
-import hu.blackbelt.judo.pipeline.PipelineResult;
-import hu.blackbelt.judo.pipeline.PipelineStatus;
-import hu.blackbelt.judo.pipeline.TransformationEngine;
-import hu.blackbelt.judo.pipeline.YamlConfigLoader;
+import hu.blackbelt.judo.meta.esm.namespace.Model;
+import hu.blackbelt.judo.meta.esm.runtime.EsmModel;
+import hu.blackbelt.judo.pipeline.*;
+import hu.blackbelt.judo.pipeline.core.ConfigTranslator;
+import hu.blackbelt.judo.pipeline.core.PipelineFacade;
+import hu.blackbelt.judo.pipeline.core.WorkflowFactory;
+import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
+import hu.blackbelt.judo.tatami.workflow.DefaultWorkflowSave;
+import hu.blackbelt.judo.tatami.workflow.pipeline.EpsilonPipelineWorkflow;
+import hu.blackbelt.judo.tatami.workflow.pipeline.PipelineParameters;
+import hu.blackbelt.judo.tatami.workflow.pipeline.ZetaPipelineWorkflow;
+import org.apache.maven.artifact.Artifact;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
-import org.apache.maven.plugins.annotations.LifecyclePhase;
-import org.apache.maven.plugins.annotations.Mojo;
-import org.apache.maven.plugins.annotations.Parameter;
-import org.apache.maven.plugins.annotations.ResolutionScope;
+import org.apache.maven.plugin.descriptor.PluginDescriptor;
+import org.apache.maven.plugins.annotations.*;
 import org.apache.maven.project.MavenProject;
+import org.codehaus.plexus.classworlds.realm.ClassRealm;
+import org.eclipse.aether.RepositorySystem;
+import org.eclipse.aether.RepositorySystemSession;
+import org.eclipse.aether.repository.RemoteRepository;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 
 /**
  * Executes the full JUDO transformation pipeline using pipeline.yaml configuration.
  * <p>
- * Reads configuration from {@code pipeline.yaml} (by default in the project base directory),
- * applies any parameter overrides, and executes all enabled stages followed by generators.
- * <p>
- * Parameter priority: CLI &gt; YAML &gt; POM defaults.
+ * Delegates to {@link PipelineFacade} which runs the workflow pipeline
+ * ({@link ZetaPipelineWorkflow} or {@link EpsilonPipelineWorkflow}).
+ * Generators run as Work classes inside the workflow, parallel with transformations.
+ * After execution, saves all transformed models to the destination directory.
  */
 @Mojo(
     name = "execute",
@@ -62,73 +69,58 @@ import java.util.Map;
 )
 public class PipelineMojo extends AbstractMojo {
 
-    /**
-     * The Maven project.
-     */
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
     private MavenProject project;
 
-    /**
-     * Path to the pipeline configuration YAML file.
-     * Defaults to {@code ${project.basedir}/pipeline.yaml}.
-     */
+    @Component
+    public RepositorySystem repoSystem;
+
+    @Parameter(defaultValue = "${repositorySystemSession}", readonly = true, required = true)
+    public RepositorySystemSession repoSession;
+
+    @Parameter(defaultValue = "${project.remoteProjectRepositories}", readonly = true, required = true)
+    public List<RemoteRepository> repositories;
+
+    @Parameter(defaultValue = "${plugin}", readonly = true)
+    private PluginDescriptor pluginDescriptor;
+
+    /** Path to the pipeline configuration YAML file. */
     @Parameter(property = "pipeline.config", defaultValue = "${project.basedir}/pipeline.yaml")
     private File config;
 
-    /**
-     * Override the transformation engine for all stages.
-     * Valid values: {@code ETL}, {@code ZETA}.
-     * If not set, uses the value from pipeline.yaml.
-     */
+    /** ESM model file path or mvn: URI. */
+    @Parameter(property = "pipeline.esm")
+    private String esm;
+
+    /** Override the transformation engine (ETL or ZETA). */
     @Parameter(property = "pipeline.engine")
     private String engine;
 
-    /**
-     * Execute only a single named stage (e.g., {@code esm2psm}, {@code psm2asm}, {@code asm2rdbms}).
-     * If not set, all enabled stages are executed.
-     */
-    @Parameter(property = "pipeline.stage")
-    private String stage;
-
-    /**
-     * Override the parallel execution setting.
-     * If not set, uses the value from pipeline.yaml (default: true).
-     */
+    /** Override the parallel execution setting. */
     @Parameter(property = "pipeline.parallel")
     private Boolean parallel;
 
-    /**
-     * Base directory for resolving relative model file paths.
-     * Defaults to {@code ${project.basedir}}.
-     */
-    @Parameter(property = "pipeline.basedir", defaultValue = "${project.basedir}")
-    private File basedir;
+    /** Model version override. Defaults to project version. */
+    @Parameter(property = "pipeline.modelVersion", defaultValue = "${project.version}")
+    private String modelVersion;
 
-    /**
-     * Output results as JSON to stdout.
-     */
-    @Parameter(property = "pipeline.json", defaultValue = "false")
-    private boolean json;
+    /** Destination directory for saved model artifacts. */
+    @Parameter(property = "pipeline.destination", defaultValue = "${project.build.directory}/generated-resources/model")
+    private File destination;
 
-    /**
-     * Skip plugin execution.
-     * Set {@code -Dpipeline.skip=true} to skip.
-     */
+    /** Whether to save model artifacts on success. Always saves on failure for debugging. */
+    @Parameter(property = "pipeline.saveModels", defaultValue = "true")
+    private boolean saveModels;
+
+    /** Skip plugin execution. */
     @Parameter(property = "pipeline.skip", defaultValue = "false")
     private boolean skip;
 
-    /**
-     * Fail the build on pipeline failure.
-     * Defaults to {@code true}. Set to {@code false} to continue build on pipeline failure.
-     */
+    /** Fail the build on pipeline failure. */
     @Parameter(property = "pipeline.failOnError", defaultValue = "true")
     private boolean failOnError;
 
-    /**
-     * Write per-module JSON result to {@code ${project.build.directory}/pipeline-result.json}.
-     * Enables multi-module result aggregation via the {@code aggregate} goal.
-     * Defaults to {@code true}.
-     */
+    /** Write per-module JSON result. */
     @Parameter(property = "pipeline.writeResult", defaultValue = "true")
     private boolean writeResult;
 
@@ -139,51 +131,66 @@ public class PipelineMojo extends AbstractMojo {
             return;
         }
 
-        getLog().info("Executing JUDO Pipeline: " + (config != null ? config.getAbsolutePath() : "no config"));
-
-        // 1. Load YAML config
-        PipelineConfig pipelineConfig = loadConfig();
-
-        // 2. Apply CLI overrides (engine, parallel)
-        pipelineConfig = applyOverrides(pipelineConfig);
-
-        // 3. Build aggregator
-        PipelineAggregator aggregator = PipelineAggregator.builder()
-            .config(pipelineConfig)
-            .build();
-
-        // 4. Execute (single stage or full pipeline)
-        PipelineResult result;
-        try {
-            if (stage != null && !stage.trim().isEmpty()) {
-                getLog().info("Executing single stage: " + stage);
-                var stageResult = aggregator.executeStage(stage.trim());
-                result = PipelineResult.builder()
-                    .status(stageResult.getStatus())
-                    .executionResults(java.util.List.of(stageResult))
-                    .generatorResults(java.util.Collections.emptyList())
-                    .errors(java.util.Collections.emptyList())
-                    .build();
-            } else {
-                result = aggregator.execute();
-            }
-        } catch (IllegalArgumentException e) {
-            throw new MojoExecutionException("Invalid pipeline configuration: " + e.getMessage(), e);
-        } catch (UnsupportedOperationException e) {
-            throw new MojoExecutionException("Pipeline stage not implemented: " + e.getMessage(), e);
-        } catch (Exception e) {
-            throw new MojoExecutionException("Pipeline execution failed: " + e.getMessage(), e);
+        if (esm == null || esm.trim().isEmpty()) {
+            getLog().warn("No ESM model specified (pipeline.esm). Skipping pipeline execution.");
+            return;
         }
 
-        // 5. Report results
-        reportResult(result);
+        // 1. Set classloader for Work classes and generator templates
+        setContextClassLoader();
 
-        // 5b. Write per-module result JSON for multi-module aggregation
+        // 2. Load pipeline config from YAML
+        PipelineConfig pipelineConfig = loadConfig();
+        pipelineConfig = applyOverrides(pipelineConfig);
+
+        // 3. Translate config to parameters (needed for dialect list in save step)
+        PipelineParameters parameters = ConfigTranslator.toPipelineParameters(pipelineConfig);
+
+        // 4. Load ESM model
+        MavenArtifactResolver resolver = new MavenArtifactResolver(repoSystem, repoSession, repositories);
+        EsmModel esmModel = loadEsmModel(resolver);
+        String modelName = extractModelName(esmModel);
+        getLog().info("Pipeline executing for model: " + modelName + " (version: " + modelVersion + ")");
+
+        // 5. Determine engine
+        TransformationEngine engineToUse = pipelineConfig.getEngine() != null
+                ? pipelineConfig.getEngine() : TransformationEngine.ZETA;
+
+        // 6. Create workflow factory
+        WorkflowFactory factory = (params, context) -> {
+            // Load ESM model into context (workflow constructors do this)
+            if (engineToUse == TransformationEngine.ETL) {
+                var workflow = new EpsilonPipelineWorkflow(params, esmModel);
+                return workflow::startPipeline;
+            } else {
+                var workflow = new ZetaPipelineWorkflow(params, esmModel);
+                return workflow::startPipeline;
+            }
+        };
+
+        // 7. Execute via facade
+        PipelineFacade facade = PipelineFacade.withEsm(pipelineConfig, factory);
+        PipelineResult result = facade.execute();
+
+        // 8. Get transformation context for model saving
+        TransformationContext transformationContext = facade.getTransformationContext();
+        if (transformationContext != null) {
+            transformationContext.setModelName(modelName);
+        }
+
+        // 9. Save models — ALWAYS on failure (for debugging), conditionally on success
+        boolean shouldSave = (result.getStatus() == PipelineStatus.FAILED) || saveModels;
+        if (shouldSave && transformationContext != null) {
+            saveModels(transformationContext, parameters);
+        }
+
+        // 10. Report and write result
+        reportResult(result);
         if (writeResult) {
             writeModuleResult(result);
         }
 
-        // 6. Fail build on pipeline failure
+        // 11. Fail build if pipeline failed
         if (result.getStatus() == PipelineStatus.FAILED && failOnError) {
             StringBuilder msg = new StringBuilder("Pipeline execution FAILED");
             if (!result.getErrors().isEmpty()) {
@@ -198,36 +205,110 @@ public class PipelineMojo extends AbstractMojo {
         }
     }
 
-    /**
-     * Loads the pipeline configuration from YAML.
-     * Returns empty config if no file exists (allows running without pipeline.yaml in test scenarios).
-     */
+    // -------------------------------------------------------------------------
+    // ESM model loading
+    // -------------------------------------------------------------------------
+
+    private EsmModel loadEsmModel(MavenArtifactResolver resolver) throws MojoExecutionException {
+        try {
+            File esmFile = resolver.resolve(esm);
+            return EsmModel.loadEsmModel(
+                    EsmModel.LoadArguments.esmLoadArgumentsBuilder()
+                            .inputStream(esmFile.toURI().toURL().openStream())
+                            .build());
+        } catch (Exception e) {
+            throw new MojoExecutionException("Failed to load ESM model from: " + esm, e);
+        }
+    }
+
+    private String extractModelName(EsmModel esmModel) {
+        try {
+            var support = hu.blackbelt.judo.meta.esm.support.EsmModelResourceSupport
+                    .esmModelResourceSupportBuilder()
+                    .resourceSet(esmModel.getResourceSet())
+                    .build();
+            return support.getStreamOfEsmNamespaceModel()
+                    .findFirst()
+                    .map(Model::getName)
+                    .orElse("unknown");
+        } catch (Exception e) {
+            getLog().warn("Could not extract model name from ESM: " + e.getMessage());
+            return "unknown";
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Model saving
+    // -------------------------------------------------------------------------
+
+    private void saveModels(TransformationContext context, PipelineParameters parameters) {
+        destination.mkdirs();
+        try {
+            DefaultWorkflowSave.saveModels(true, context, destination, parameters.getDialectList());
+            getLog().info("Models saved to: " + destination.getAbsolutePath());
+        } catch (Exception e) {
+            getLog().warn("Error saving models: " + e.getMessage());
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Classloader setup
+    // -------------------------------------------------------------------------
+
+    private void setContextClassLoader() {
+        Set<URL> urls = new HashSet<>();
+
+        // Project compile classpath
+        try {
+            for (Object cp : project.getCompileClasspathElements()) {
+                urls.add(new File((String) cp).toURI().toURL());
+            }
+        } catch (Exception e) {
+            getLog().warn("Could not add project compile classpath: " + e.getMessage());
+        }
+
+        // Plugin artifacts
+        if (pluginDescriptor != null) {
+            for (Artifact artifact : pluginDescriptor.getArtifacts()) {
+                try {
+                    urls.add(artifact.getFile().toURI().toURL());
+                } catch (MalformedURLException e) {
+                    getLog().warn("Could not add plugin artifact: " + e.getMessage());
+                }
+            }
+
+            // Plugin classrealm URLs
+            ClassRealm classRealm = pluginDescriptor.getClassRealm();
+            if (classRealm != null) {
+                urls.addAll(Arrays.asList(classRealm.getURLs()));
+            }
+        }
+
+        URL[] urlArray = urls.toArray(new URL[0]);
+        ClassLoader classLoader = new URLClassLoader(urlArray, PipelineMojo.class.getClassLoader());
+        Thread.currentThread().setContextClassLoader(classLoader);
+    }
+
+    // -------------------------------------------------------------------------
+    // Config loading (reused from original PipelineMojo)
+    // -------------------------------------------------------------------------
+
     private PipelineConfig loadConfig() throws MojoExecutionException {
         if (config == null || !config.exists()) {
             if (config != null) {
-                getLog().warn("Pipeline config file not found: " + config.getAbsolutePath()
-                    + " — using default empty configuration");
+                getLog().warn("Pipeline config not found: " + config.getAbsolutePath() + " — using defaults");
             }
             return PipelineConfig.builder().build();
         }
 
-        // Collect Maven project properties for ${...} expansion
         Map<String, String> properties = buildPropertyMap();
-
         try {
-            Path configPath = config.toPath();
-            getLog().debug("Loading pipeline config from: " + configPath);
-            return YamlConfigLoader.load(configPath, properties);
+            return YamlConfigLoader.load(config.toPath(), properties);
         } catch (ConfigException e) {
-            throw new MojoExecutionException(
-                "Failed to load pipeline configuration from " + config.getAbsolutePath()
-                + ": " + e.getMessage(), e);
+            throw new MojoExecutionException("Failed to load pipeline config: " + e.getMessage(), e);
         }
     }
 
-    /**
-     * Builds a property map from Maven project properties for ${property.name} expansion in YAML.
-     */
     private Map<String, String> buildPropertyMap() {
         Map<String, String> props = new HashMap<>();
         if (project != null) {
@@ -236,8 +317,6 @@ public class PipelineMojo extends AbstractMojo {
             props.put("project.version", project.getVersion());
             props.put("project.artifactId", project.getArtifactId());
             props.put("project.groupId", project.getGroupId());
-
-            // Include all Maven project properties
             if (project.getProperties() != null) {
                 for (Map.Entry<Object, Object> entry : project.getProperties().entrySet()) {
                     props.put(String.valueOf(entry.getKey()), String.valueOf(entry.getValue()));
@@ -247,10 +326,6 @@ public class PipelineMojo extends AbstractMojo {
         return props;
     }
 
-    /**
-     * Applies CLI parameter overrides on top of YAML config.
-     * Priority: CLI parameter > YAML value.
-     */
     private PipelineConfig applyOverrides(PipelineConfig loaded) throws MojoExecutionException {
         PipelineConfig.Builder builder = PipelineConfig.builder()
             .stages(loaded.getStages())
@@ -259,46 +334,28 @@ public class PipelineMojo extends AbstractMojo {
             .metrics(loaded.getMetrics())
             .properties(loaded.getProperties());
 
-        // Engine override
         if (engine != null && !engine.trim().isEmpty()) {
             try {
-                TransformationEngine overrideEngine = TransformationEngine.valueOf(engine.trim().toUpperCase());
-                getLog().info("Engine override: " + overrideEngine);
-                builder.engine(overrideEngine);
+                builder.engine(TransformationEngine.valueOf(engine.trim().toUpperCase()));
             } catch (IllegalArgumentException e) {
-                throw new MojoExecutionException(
-                    "Invalid engine value '" + engine + "'. Valid values: ETL, ZETA");
+                throw new MojoExecutionException("Invalid engine: '" + engine + "'. Valid: ETL, ZETA");
             }
         } else {
             builder.engine(loaded.getEngine());
         }
 
-        // Parallel override
-        if (parallel != null) {
-            getLog().debug("Parallel override: " + parallel);
-            builder.parallel(parallel);
-        } else {
-            builder.parallel(loaded.isParallel());
-        }
-
+        builder.parallel(parallel != null ? parallel : loaded.isParallel());
         return builder.build();
     }
 
+    // -------------------------------------------------------------------------
+    // Reporting
+    // -------------------------------------------------------------------------
+
     private void reportResult(PipelineResult result) {
-        if (json) {
-            printJsonResult(result);
-        } else {
-            printTextResult(result);
-        }
-    }
-
-    private void printTextResult(PipelineResult result) {
         getLog().info("Pipeline status: " + result.getStatus());
-        getLog().info("Stages executed: " + result.getExecutionResults().size());
-        getLog().info("Generators run: " + result.getGeneratorResults().size());
-
         if (!result.getErrors().isEmpty()) {
-            getLog().warn("Errors encountered:");
+            getLog().warn("Errors:");
             for (PipelineError error : result.getErrors()) {
                 getLog().warn("  [" + error.getCategory() + "] "
                     + (error.getLocation() != null ? error.getLocation() + ": " : "")
@@ -307,77 +364,26 @@ public class PipelineMojo extends AbstractMojo {
         }
     }
 
-    private void printJsonResult(PipelineResult result) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("{\n");
-        sb.append("  \"status\": \"").append(result.getStatus()).append("\",\n");
-        sb.append("  \"stagesExecuted\": ").append(result.getExecutionResults().size()).append(",\n");
-        sb.append("  \"generatorsRun\": ").append(result.getGeneratorResults().size()).append(",\n");
-        sb.append("  \"errors\": [");
-        if (!result.getErrors().isEmpty()) {
-            sb.append("\n");
-            for (int i = 0; i < result.getErrors().size(); i++) {
-                PipelineError error = result.getErrors().get(i);
-                sb.append("    { \"category\": \"").append(error.getCategory()).append("\"");
-                if (error.getLocation() != null) {
-                    sb.append(", \"location\": \"").append(error.getLocation()).append("\"");
-                }
-                sb.append(", \"message\": \"").append(escapeJson(error.getMessage())).append("\" }");
-                if (i < result.getErrors().size() - 1) sb.append(",");
-                sb.append("\n");
-            }
-            sb.append("  ");
-        }
-        sb.append("]\n}");
-        System.out.println(sb);
-    }
-
-    /**
-     * Writes a minimal per-module result JSON to {@code target/pipeline-result.json}.
-     * The {@link AggregateMojo} reads these files to produce a cross-module summary.
-     */
     private void writeModuleResult(PipelineResult result) {
         if (project == null) return;
-
         File buildDir = new File(project.getBuild().getDirectory());
         buildDir.mkdirs();
-
         File resultFile = new File(buildDir, "pipeline-result.json");
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("{\n");
-        sb.append("  \"artifactId\": \"").append(escapeJson(project.getArtifactId())).append("\",\n");
-        sb.append("  \"status\": \"").append(result.getStatus()).append("\",\n");
-        sb.append("  \"stagesExecuted\": ").append(result.getExecutionResults().size()).append(",\n");
-        sb.append("  \"generatorsRun\": ").append(result.getGeneratorResults().size()).append(",\n");
-        sb.append("  \"errorCount\": ").append(result.getErrors().size()).append(",\n");
-        sb.append("  \"errors\": [");
-        if (!result.getErrors().isEmpty()) {
-            sb.append("\n");
-            for (int i = 0; i < result.getErrors().size(); i++) {
-                PipelineError error = result.getErrors().get(i);
-                sb.append("    { \"category\": \"").append(escapeJson(error.getCategory().name())).append("\"");
-                if (error.getLocation() != null) {
-                    sb.append(", \"location\": \"").append(escapeJson(error.getLocation())).append("\"");
-                }
-                sb.append(", \"message\": \"").append(escapeJson(error.getMessage())).append("\" }");
-                if (i < result.getErrors().size() - 1) sb.append(",");
-                sb.append("\n");
-            }
-            sb.append("  ");
-        }
-        sb.append("]\n}");
+        String json = "{\n"
+            + "  \"artifactId\": \"" + esc(project.getArtifactId()) + "\",\n"
+            + "  \"status\": \"" + result.getStatus() + "\",\n"
+            + "  \"errorCount\": " + result.getErrors().size() + "\n"
+            + "}";
 
         try {
-            Files.write(resultFile.toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));
-            getLog().debug("Wrote pipeline result to: " + resultFile.getAbsolutePath());
+            Files.write(resultFile.toPath(), json.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            getLog().warn("Could not write pipeline result file: " + e.getMessage());
+            getLog().warn("Could not write result file: " + e.getMessage());
         }
     }
 
-    private static String escapeJson(String s) {
-        if (s == null) return "";
-        return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+    private static String esc(String s) {
+        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

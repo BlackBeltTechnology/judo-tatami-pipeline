@@ -137,7 +137,7 @@ MVN_ARGS=(
 )
 
 if [[ -n "${BASEDIR}" ]]; then
-    MVN_ARGS+=("-Dbasedir=${BASEDIR}")
+    MVN_ARGS+=("-Dpipeline.comparison.basedir=${BASEDIR}")
 fi
 
 if [[ "${PERF_ONLY}" == "true" ]]; then

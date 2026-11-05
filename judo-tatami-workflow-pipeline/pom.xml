@@ -7,9 +7,10 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xs
       <version>${revision}</version>
   </parent>
   
-  <artifactId>judo-tatami-workflow</artifactId>
+  <!-- Was judo-tatami-workflow: same GAV (and Bundle-SymbolicName) as runtime/judo-tatami's module, so installs overwrote each other. split-etl-artifacts -->
+  <artifactId>judo-tatami-workflow-pipeline</artifactId>
   <packaging>bundle</packaging>
-  <name>Judo :: Tatami :: Workflow</name>
+  <name>JUDO Pipeline Workflow</name>
   
   <build>  
         <plugins>
@@ -136,11 +137,6 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xs
         <dependency>
             <groupId>hu.blackbelt.judo.tatami</groupId>
             <artifactId>judo-tatami-jsl-workflow</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>hu.blackbelt.epsilon</groupId>
-            <artifactId>epsilon-runtime-execution</artifactId>
         </dependency>
 
         <dependency>

@@ -30,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Properties;
 import java.util.stream.Stream;
@@ -37,277 +38,160 @@ import java.util.stream.Stream;
 /**
  * Discovers external model files for comparison testing.
  * <p>
- * Scans a base directory for model files following the naming convention:
- * <ul>
- *   <li>{@code {name}-esm.model} — ESM source model</li>
- *   <li>{@code {name}-psm.model} — PSM target model</li>
- *   <li>{@code {name}-asm.model} — ASM target model</li>
- *   <li>{@code {name}.jsl} — JSL source model</li>
- * </ul>
+ * Scans multiple base directories recursively for {@code .model} files.
+ * When a directory contains {@code .model} files, scanning stops (does not descend deeper).
+ * When a directory has no {@code .model} files, its subdirectories are scanned.
  * <p>
- * The base directory can be provided explicitly or via the system property
- * {@code pipeline.comparison.basedir}. If neither is set, the default is
- * {@code src/test/resources/models} relative to the current working directory.
- * <p>
- * Models that cannot be loaded or have invalid format are skipped with a warning,
- * allowing the remaining models to still be compared.
+ * Missing directories are silently skipped (fault-tolerant).
  */
 public class ExternalModelDiscovery {
 
     private static final Logger log = LoggerFactory.getLogger(ExternalModelDiscovery.class);
 
-    /** System property name for overriding the base directory */
+    /** System property for additional base directories (comma-separated) */
     public static final String BASEDIR_PROPERTY = "pipeline.comparison.basedir";
 
-    /** Default base directory (relative to project root) */
-    public static final String DEFAULT_BASEDIR = "src/test/resources/models";
+    private final List<Path> baseDirs;
 
     /**
-     * Name of the optional properties file for additional model configuration.
-     * <p>
-     * When present in the base directory, this file can:
-     * <ul>
-     *   <li>Override the comparison mode per model</li>
-     *   <li>Add additional model paths not found by filesystem scan</li>
-     *   <li>Override default discovery settings</li>
-     * </ul>
-     * Example:
-     * <pre>
-     *   model.my-order.path=/opt/models/my-order-esm.model
-     *   model.my-order.type=ESM
-     *   model.my-order.mode=LENIENT
-     *   model.my-invoice.skip=true
-     * </pre>
+     * Creates discovery from explicit list of base directories.
+     * Missing directories are silently ignored.
      */
-    public static final String PROPERTIES_FILE = "external-model-tests.properties";
-
-    private final Path baseDir;
-    private final Properties config;
-
-    /**
-     * Creates an ExternalModelDiscovery using the system property
-     * {@code pipeline.comparison.basedir} or the default location.
-     */
-    public ExternalModelDiscovery() {
-        this(resolveDefaultBaseDir());
+    public ExternalModelDiscovery(List<Path> baseDirs) {
+        this.baseDirs = baseDirs;
     }
 
     /**
-     * Creates an ExternalModelDiscovery using the given base directory.
-     *
-     * @param baseDir the directory to scan for model files
+     * Creates discovery from a single base directory.
      */
     public ExternalModelDiscovery(Path baseDir) {
-        this.baseDir = baseDir;
-        this.config = loadPropertiesFile(baseDir);
+        this(List.of(baseDir));
     }
 
     /**
-     * Creates an ExternalModelDiscovery using the given base directory.
-     *
-     * @param baseDir the directory to scan for model files
+     * Creates discovery from a single base directory.
      */
     public ExternalModelDiscovery(File baseDir) {
         this(baseDir.toPath());
     }
 
     /**
-     * Returns the loaded properties configuration.
-     * Returns an empty {@link Properties} if no properties file was found.
-     */
-    public Properties getConfig() {
-        return config;
-    }
-
-    /**
-     * 7.8.1: Loads {@code external-model-tests.properties} from the base directory.
-     */
-    private static Properties loadPropertiesFile(Path baseDir) {
-        Properties props = new Properties();
-        Path propsFile = baseDir.resolve(PROPERTIES_FILE);
-        if (!Files.exists(propsFile)) {
-            return props;
-        }
-        try (InputStream in = Files.newInputStream(propsFile)) {
-            props.load(in);
-            LoggerFactory.getLogger(ExternalModelDiscovery.class)
-                .info("Loaded {} entries from {}", props.size(), propsFile);
-        } catch (IOException e) {
-            LoggerFactory.getLogger(ExternalModelDiscovery.class)
-                .warn("Could not load {}: {}", propsFile, e.getMessage());
-        }
-        return props;
-    }
-
-    /**
-     * Discovers all model entries in the base directory.
+     * Discovers all ESM model files across all configured base directories.
      * <p>
-     * The discovery process:
-     * <ol>
-     *   <li>Scans the base directory and one level of subdirectories for model files</li>
-     *   <li>7.8.1: Loads {@code external-model-tests.properties} if present</li>
-     *   <li>7.8.2: Merges filesystem-discovered models with properties configuration</li>
-     *   <li>7.8.3: Properties entries override discovered settings (e.g., modelType, mode)</li>
-     *   <li>7.8.4: Properties can add additional models not found by filesystem scan</li>
-     * </ol>
-     * Returns an empty list (not an exception) when no models are found.
-     * Invalid model files are skipped with a warning.
+     * Discovery strategy per directory:
+     * <ul>
+     *   <li>If the directory contains {@code .model} files directly, collect them and stop</li>
+     *   <li>If no {@code .model} files, recurse into subdirectories</li>
+     *   <li>Missing or unreadable directories are skipped with a warning</li>
+     * </ul>
      *
-     * @return list of discovered model entries, never null
+     * @return list of discovered models, never null
      */
     public List<DiscoveredModel> discover() {
-        if (!Files.exists(baseDir) || !Files.isDirectory(baseDir)) {
-            log.info("Model base directory does not exist or is not a directory: {} — skipping discovery",
-                baseDir.toAbsolutePath());
-            // 7.8.4: still check properties for externally-configured models
-            return Collections.unmodifiableList(discoverFromProperties(new ArrayList<>()));
-        }
+        LinkedHashMap<String, DiscoveredModel> byName = new LinkedHashMap<>();
 
-        log.info("Discovering models in: {}", baseDir.toAbsolutePath());
+        for (Path baseDir : baseDirs) {
+            if (!Files.exists(baseDir) || !Files.isDirectory(baseDir)) {
+                log.info("Skipping non-existent directory: {}", baseDir);
+                continue;
+            }
 
-        List<DiscoveredModel> models = new ArrayList<>();
-
-        try (Stream<Path> files = Files.list(baseDir)) {
-            files
-                .filter(p -> isModelFile(p.getFileName().toString()))
-                .sorted()
-                .forEach(p -> {
-                    try {
-                        DiscoveredModel model = buildDiscoveredModel(p);
-                        if (model != null) {
-                            models.add(model);
-                            log.debug("Discovered model: {}", model.getName());
-                        }
-                    } catch (Exception e) {
-                        log.warn("Skipping invalid model file '{}': {}", p.getFileName(), e.getMessage());
-                    }
-                });
-        } catch (IOException e) {
-            log.warn("Error scanning model directory '{}': {}", baseDir, e.getMessage());
-        }
-
-        // Also scan one level of subdirectories for nested model structures
-        try (Stream<Path> dirs = Files.list(baseDir)) {
-            dirs.filter(Files::isDirectory).sorted().forEach(subdir -> {
-                try (Stream<Path> subFiles = Files.list(subdir)) {
-                    subFiles
-                        .filter(p -> isModelFile(p.getFileName().toString()))
-                        .sorted()
-                        .forEach(p -> {
-                            try {
-                                DiscoveredModel model = buildDiscoveredModel(p);
-                                if (model != null) {
-                                    models.add(model);
-                                    log.debug("Discovered model (subdir): {}", model.getName());
-                                }
-                            } catch (Exception e) {
-                                log.warn("Skipping model '{}': {}", p, e.getMessage());
-                            }
-                        });
-                } catch (IOException e) {
-                    log.warn("Error scanning subdirectory '{}': {}", subdir, e.getMessage());
+            log.info("Discovering models in: {}", baseDir.toAbsolutePath());
+            List<DiscoveredModel> found = discoverRecursive(baseDir);
+            for (DiscoveredModel model : found) {
+                if (byName.containsKey(model.getName())) {
+                    log.debug("Skipping duplicate model '{}' from {}", model.getName(), model.getPath());
+                } else {
+                    byName.put(model.getName(), model);
                 }
-            });
-        } catch (IOException e) {
-            log.warn("Error scanning subdirectories in '{}': {}", baseDir, e.getMessage());
+            }
         }
 
-        // 7.8.2 + 7.8.3 + 7.8.4: Merge with properties file
-        List<DiscoveredModel> merged = discoverFromProperties(models);
+        // Check system property for additional directories
+        String extraDirs = System.getProperty(BASEDIR_PROPERTY);
+        if (extraDirs != null && !extraDirs.isBlank()) {
+            for (String dir : extraDirs.split(",")) {
+                Path path = Path.of(dir.trim());
+                if (!Files.exists(path) || !Files.isDirectory(path)) {
+                    log.info("Skipping non-existent basedir property path: {}", path);
+                    continue;
+                }
+                log.info("Discovering models from -D{}: {}", BASEDIR_PROPERTY, path.toAbsolutePath());
+                for (DiscoveredModel model : discoverRecursive(path)) {
+                    byName.putIfAbsent(model.getName(), model);
+                }
+            }
+        }
 
-        if (merged.isEmpty()) {
-            log.info("No model files found in {} — assuming tests should be skipped", baseDir);
+        if (byName.isEmpty()) {
+            log.info("No model files discovered");
         } else {
-            log.info("Discovered {} model file(s) for comparison testing", merged.size());
+            log.info("Discovered {} model file(s) for comparison testing", byName.size());
         }
 
-        return Collections.unmodifiableList(merged);
+        return Collections.unmodifiableList(new ArrayList<>(byName.values()));
     }
+
+    /** Directories to skip during recursive discovery. */
+    private static final java.util.Set<String> SKIP_DIRS = java.util.Set.of(
+            "target", "application", "node_modules", ".git", ".mvn"
+    );
 
     /**
-     * 7.8.2: Merges the filesystem-discovered models list with entries from the properties file.
-     * 7.8.3: Properties can override the modelType and other fields of discovered models.
-     * 7.8.4: Properties can add entirely new models not found on the filesystem.
+     * Recursively discovers models: if a directory contains .model files, collect them
+     * and stop. Otherwise recurse into subdirectories (skipping known non-model dirs).
      */
-    private List<DiscoveredModel> discoverFromProperties(List<DiscoveredModel> discovered) {
-        if (config.isEmpty()) {
-            return discovered;
+    private List<DiscoveredModel> discoverRecursive(Path dir) {
+        List<DiscoveredModel> models = new ArrayList<>();
+
+        // Check if this directory directly contains .model files
+        List<Path> modelFiles = listModelFiles(dir);
+        if (!modelFiles.isEmpty()) {
+            for (Path modelFile : modelFiles) {
+                DiscoveredModel model = buildDiscoveredModel(modelFile);
+                if (model != null) {
+                    models.add(model);
+                }
+            }
+            return models;
         }
 
-        // Build a mutable copy keyed by model name for override support
-        java.util.LinkedHashMap<String, DiscoveredModel> byName = new java.util.LinkedHashMap<>();
-        for (DiscoveredModel m : discovered) {
-            byName.put(m.getName(), m);
+        // No model files here — recurse into subdirectories
+        try (Stream<Path> children = Files.list(dir)) {
+            children.filter(Files::isDirectory)
+                    .filter(d -> !SKIP_DIRS.contains(d.getFileName().toString()))
+                    .sorted()
+                    .forEach(subdir -> {
+                        try {
+                            models.addAll(discoverRecursive(subdir));
+                        } catch (Exception e) {
+                            log.warn("Error scanning '{}': {}", subdir, e.getMessage());
+                        }
+                    });
+        } catch (IOException e) {
+            log.warn("Error listing directory '{}': {}", dir, e.getMessage());
         }
 
-        // Iterate properties to find model.{name}.path entries (7.8.4: additional models)
-        for (String key : config.stringPropertyNames()) {
-            if (!key.startsWith("model.") || !key.endsWith(".path")) continue;
-
-            String modelName = key.substring("model.".length(), key.length() - ".path".length());
-
-            // 7.8.3: skip=true means exclude from the list
-            String skip = config.getProperty("model." + modelName + ".skip", "false");
-            if ("true".equalsIgnoreCase(skip)) {
-                byName.remove(modelName);
-                log.debug("Model '{}' excluded via properties skip=true", modelName);
-                continue;
-            }
-
-            String pathStr = config.getProperty(key);
-            if (pathStr == null || pathStr.isBlank()) continue;
-
-            Path modelPath = Path.of(pathStr);
-            if (!Files.exists(modelPath)) {
-                log.warn("Properties model '{}' not found at path: {}", modelName, modelPath);
-                continue;
-            }
-
-            // 7.8.3: override type if specified in properties
-            String typeStr = config.getProperty("model." + modelName + ".type", "");
-            DiscoveredModel.ModelType modelType;
-            try {
-                modelType = typeStr.isBlank()
-                    ? detectModelType(modelPath.getFileName().toString())
-                    : DiscoveredModel.ModelType.valueOf(typeStr.toUpperCase());
-            } catch (IllegalArgumentException e) {
-                modelType = DiscoveredModel.ModelType.UNKNOWN;
-            }
-
-            if (byName.containsKey(modelName)) {
-                // 7.8.3: override existing entry with properties-provided path/type
-                log.debug("Overriding discovered model '{}' with properties config", modelName);
-            } else {
-                // 7.8.4: add model that was not discovered on filesystem
-                log.info("Adding model '{}' from properties: {}", modelName, modelPath);
-            }
-
-            byName.put(modelName, DiscoveredModel.builder()
-                .name(modelName)
-                .path(modelPath)
-                .filename(modelPath.getFileName().toString())
-                .modelType(modelType)
-                .build());
-        }
-
-        return new ArrayList<>(byName.values());
+        return models;
     }
 
-    private boolean isModelFile(String filename) {
-        String lower = filename.toLowerCase();
-        return lower.endsWith(".model")
-            || lower.endsWith(".xmi")
-            || lower.endsWith(".jsl")
-            || lower.endsWith(".psm")
-            || lower.endsWith(".asm")
-            || lower.endsWith(".esm");
+    private List<Path> listModelFiles(Path dir) {
+        try (Stream<Path> files = Files.list(dir)) {
+            return files
+                    .filter(p -> !Files.isDirectory(p))
+                    .filter(p -> p.getFileName().toString().toLowerCase().endsWith(".model"))
+                    .sorted()
+                    .toList();
+        } catch (IOException e) {
+            log.warn("Error listing files in '{}': {}", dir, e.getMessage());
+            return List.of();
+        }
     }
 
     private DiscoveredModel buildDiscoveredModel(Path modelFile) {
         String filename = modelFile.getFileName().toString();
         String name = deriveModelName(filename);
 
-        // Validate the file is readable and non-empty
         if (!Files.isReadable(modelFile)) {
             log.warn("Model file is not readable: {}", modelFile);
             return null;
@@ -324,19 +208,16 @@ public class ExternalModelDiscovery {
         }
 
         return DiscoveredModel.builder()
-            .name(name)
-            .path(modelFile)
-            .filename(filename)
-            .modelType(detectModelType(filename))
-            .build();
+                .name(name)
+                .path(modelFile)
+                .filename(filename)
+                .build();
     }
 
     private String deriveModelName(String filename) {
-        // Remove extension
         int dotIdx = filename.lastIndexOf('.');
         String base = dotIdx > 0 ? filename.substring(0, dotIdx) : filename;
 
-        // Remove known suffixes: -esm, -psm, -asm
         for (String suffix : new String[]{"-esm", "-psm", "-asm", "-jsl"}) {
             if (base.toLowerCase().endsWith(suffix)) {
                 base = base.substring(0, base.length() - suffix.length());
@@ -345,50 +226,28 @@ public class ExternalModelDiscovery {
         return base;
     }
 
-    private DiscoveredModel.ModelType detectModelType(String filename) {
-        String lower = filename.toLowerCase();
-        if (lower.contains("-esm") || lower.endsWith(".esm")) return DiscoveredModel.ModelType.ESM;
-        if (lower.contains("-psm") || lower.endsWith(".psm")) return DiscoveredModel.ModelType.PSM;
-        if (lower.contains("-asm") || lower.endsWith(".asm")) return DiscoveredModel.ModelType.ASM;
-        if (lower.endsWith(".jsl")) return DiscoveredModel.ModelType.JSL;
-        return DiscoveredModel.ModelType.UNKNOWN;
-    }
-
-    private static Path resolveDefaultBaseDir() {
-        String prop = System.getProperty(BASEDIR_PROPERTY);
-        if (prop != null && !prop.isBlank()) {
-            return Path.of(prop);
-        }
-        return Path.of(DEFAULT_BASEDIR);
-    }
-
     /**
      * Represents a discovered model file ready for comparison testing.
      */
     public static final class DiscoveredModel {
 
-        public enum ModelType { ESM, PSM, ASM, JSL, UNKNOWN }
-
         private final String name;
         private final Path path;
         private final String filename;
-        private final ModelType modelType;
 
         private DiscoveredModel(Builder builder) {
             this.name = builder.name;
             this.path = builder.path;
             this.filename = builder.filename;
-            this.modelType = builder.modelType;
         }
 
         public String getName() { return name; }
         public Path getPath() { return path; }
         public String getFilename() { return filename; }
-        public ModelType getModelType() { return modelType; }
 
         @Override
         public String toString() {
-            return "DiscoveredModel{name='" + name + "', type=" + modelType + ", path=" + path + "}";
+            return "DiscoveredModel{name='" + name + "', path=" + path + "}";
         }
 
         public static Builder builder() { return new Builder(); }
@@ -397,12 +256,10 @@ public class ExternalModelDiscovery {
             private String name;
             private Path path;
             private String filename;
-            private ModelType modelType = ModelType.UNKNOWN;
 
             public Builder name(String name) { this.name = name; return this; }
             public Builder path(Path path) { this.path = path; return this; }
             public Builder filename(String filename) { this.filename = filename; return this; }
-            public Builder modelType(ModelType type) { this.modelType = type; return this; }
 
             public DiscoveredModel build() {
                 return new DiscoveredModel(this);
