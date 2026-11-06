@@ -1,0 +1,15 @@
+# `hu.blackbelt.judo.pipeline.core` — core unit tests
+
+Tests the translation and execution layer: `ConfigTranslator` (declarative
+`PipelineConfig` → `PipelineParameters`) and `PipelineFacade` (the
+`PipelineAggregator` implementation), plus a compile-time reachability guard for
+the `judo-tatami-workflow-pipeline` types. No real transformation runs — the
+workflow is always a lambda `WorkflowFactory`.
+
+| File | Purpose |
+|---|---|
+| `ConfigTranslatorTest.java` | Pins `ConfigTranslator`'s `PipelineConfig` → `PipelineParameters` mapping → see `ConfigTranslatorTest.AGENTS.md`. `QueryStageMapping` nested class: `ASM2QUERY` enabled / absent / disabled / without `ASM2EXPRESSION` → `ignoreAsm2Query`. See change: persisted-query-model. |
+| `ImportVerificationTest.java` | Compile-time reachability guard for workflow-pipeline types (`AbstractPipelineWorkflow`, `ZetaPipelineWorkflow`, `EpsilonPipelineWorkflow`, `PipelineParameters`, `TransformationContext`) across the module boundary → see `ImportVerificationTest.java.AGENTS.md` |
+| `PersistedQueryBootTest.java` | TP-60: Zeta pipeline with the shipped `pipeline-full.yaml` on Northwind, saved; Guice `JudoModelLoader.loadFromDirectory(..., loadKeycloak=false)` succeeds, `-query.model` restores via `QueryModelPersistence.load` with 0 unresolved references and matching stamps, `QueryModelLoadOrBuild` mode `LOAD` restores it. Test-scope `judo-runtime-core-guice`. See change: persisted-query-model. |
+| `QueryStagePipelineTest.java` | TP-3/4/5/56: YAML → `YamlConfigLoader` → `ConfigTranslator` → `ZetaPipelineWorkflow` → `DefaultWorkflowSave` on Northwind; query file written with `asm2query`+`asm2expression`, none when the stage is omitted, skipped (WARN) without `psm2asm` or without `asm2expression`, in both modes. See change: persisted-query-model. |
+| `PipelineFacadeTest.java` | Spec for `PipelineFacade.withEsm(config, factory)` — creation order, null rejection, failure containment, context lifecycle → see `PipelineFacadeTest.AGENTS.md`. |

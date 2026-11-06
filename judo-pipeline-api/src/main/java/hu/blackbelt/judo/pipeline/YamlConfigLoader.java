@@ -17,11 +17,32 @@ import java.util.regex.Pattern;
  */
 public class YamlConfigLoader {
 
-    private static final Set<String> VALID_STAGES = Set.of("esm2psm", "psm2asm", "asm2rdbms");
+    /**
+     * Stages that exist in {@link PipelineStage} but that the workflow's {@code ConfigTranslator} does not map: they
+     * have no ignore flag, so a YAML naming them could never take effect.
+     */
+    private static final Set<PipelineStage> UNSUPPORTED_STAGES = Collections.unmodifiableSet(
+            EnumSet.of(PipelineStage.JSL2PSM, PipelineStage.JSL2UI));
     private static final Set<String> VALID_ENGINES = Set.of("ETL", "ZETA");
 
     private static final Pattern PROPERTY_PATTERN = Pattern.compile("\\$\\{((?:[^{}]|\\$\\{[^{}]*\\})*?)\\}");
     private static final int MAX_EXPANSION_DEPTH = 10;
+
+    /**
+     * The stage names a pipeline YAML may list under {@code stages}: exactly the stages the workflow's
+     * {@code ConfigTranslator} maps to ignore flags (lower case, in pipeline order).
+     *
+     * @return the valid stage names
+     */
+    public static Set<String> validStageNames() {
+        Set<String> names = new LinkedHashSet<>();
+        for (PipelineStage stage : PipelineStage.values()) {
+            if (!UNSUPPORTED_STAGES.contains(stage)) {
+                names.add(stage.name().toLowerCase());
+            }
+        }
+        return Collections.unmodifiableSet(names);
+    }
 
     /**
      * Loads pipeline configuration from a file path.
@@ -268,18 +289,22 @@ public class YamlConfigLoader {
         List<StageConfig> stages = new ArrayList<>();
 
         for (Map.Entry<String, Object> entry : stagesData.entrySet()) {
-            String stageName = entry.getKey().toLowerCase();
+            // the settings are read under the key as written: an upper-case key keeps its enabled flag and dialects
+            String stageKey = entry.getKey();
+            String stageName = stageKey.toLowerCase();
 
             // Validate stage name
-            if (!VALID_STAGES.contains(stageName)) {
+            PipelineStage stage = Arrays.stream(PipelineStage.values())
+                .filter(s -> s.name().equalsIgnoreCase(stageName))
+                .findFirst()
+                .orElseThrow(() -> new ConfigException(
+                    "Invalid stage name: " + stageName + ". Valid stages: " + validStageNames()));
+            if (UNSUPPORTED_STAGES.contains(stage)) {
                 throw new ConfigException(
-                    "Invalid stage name: " + stageName + ". Valid stages: " + VALID_STAGES
-                );
+                    "Stage " + stageName + " is not supported by this workflow. Valid stages: " + validStageNames());
             }
 
-            PipelineStage stage = PipelineStage.valueOf(stageName.toUpperCase());
-
-            Map<String, Object> stageConfig = getMap(stagesData, stageName);
+            Map<String, Object> stageConfig = getMap(stagesData, stageKey);
             if (stageConfig == null) {
                 stageConfig = Collections.emptyMap();
             }

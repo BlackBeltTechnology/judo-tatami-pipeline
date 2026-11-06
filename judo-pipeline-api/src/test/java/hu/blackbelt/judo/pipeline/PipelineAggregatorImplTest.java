@@ -8,7 +8,8 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.*;
 
-@DisplayName("PipelineAggregatorImpl Tests")
+@DisplayName("PipelineAggregatorImpl Tests (deprecated — tests retained for backward compatibility)")
+@SuppressWarnings("deprecation")
 class PipelineAggregatorImplTest {
 
     // Minimal stub adapter for testing wiring

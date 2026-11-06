@@ -102,6 +102,9 @@ public class PsmDefaultWorkflowMojo extends AbstractMojo {
     @Parameter(property = "ignoreAsm2Expression", defaultValue = "false")
     private Boolean ignoreAsm2Expression = false;
 
+    @Parameter(property = "ignoreAsm2Query", defaultValue = "false")
+    private Boolean ignoreAsm2Query = false;
+
     @Parameter(property = "ignoreAsm2Script", defaultValue = "false")
     private Boolean ignoreAsm2Script = false;
 
@@ -173,6 +176,7 @@ public class PsmDefaultWorkflowMojo extends AbstractMojo {
                         .ignoreAsm2Rdbms(ignoreAsm2Rdbms)
                         .ignoreAsm2Keycloak(ignoreAsm2Keycloak)
                         .ignoreAsm2Expression(ignoreAsm2Expression)
+                        .ignoreAsm2Query(ignoreAsm2Query)
                         .ignoreAsm2Script(ignoreAsm2Script)
                         .ignorePsm2Measure(ignorePsm2Measure)
                         .ignoreScript2Operation(ignoreScript2Operation)

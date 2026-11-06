@@ -38,7 +38,9 @@ import hu.blackbelt.judo.tatami.asm2rdbms.Asm2RdbmsTransformationTrace;
 import hu.blackbelt.judo.tatami.core.workflow.work.WorkReportPredicate;
 import hu.blackbelt.judo.tatami.psm.validation.PsmValidationWork;
 import hu.blackbelt.judo.tatami.psm2asm.Psm2AsmWork;
+import hu.blackbelt.judo.meta.query.runtime.QueryModel;
 import hu.blackbelt.judo.tatami.asm2expression.Asm2ExpressionWork;
+import hu.blackbelt.judo.tatami.asm2query.Asm2QueryWork;
 import hu.blackbelt.judo.tatami.asm2keycloak.Asm2KeycloakWork;
 import hu.blackbelt.judo.tatami.asm2rdbms.Asm2RdbmsWork;
 import hu.blackbelt.judo.tatami.asm2script.Asm2ScriptWork;
@@ -484,6 +486,28 @@ public class WorkflowHelper {
                                 )
                                 .build()
                 )
+                .otherwise(new NoOpWork())
+                .build();
+    }
+
+    /**
+     * True when a {@link QueryModel} is already in the context (preloaded or built): the query stage is skipped.
+     */
+    public Supplier<Boolean> asm2QueryOutputPredicate() {
+        return () -> transformationContext.transformationContextVerifier.verifyClassPresent(QueryModel.class);
+    }
+
+    /**
+     * The query stage. It builds the {@link QueryModel} from the expression model {@code Asm2ExpressionWork} created in
+     * this run. Without such an expression model {@link Asm2QueryWork} skips with a WARN and puts nothing into the
+     * context, so there is no output check here.
+     */
+    public Work createAsm2QueryWork() {
+        return     aNewConditionalFlow()
+                .named("Conditional when Asm model exists then Execute Asm2Query")
+                .execute(new CheckWork(() -> transformationContext.transformationContextVerifier.verifyClassPresent(AsmModel.class), "Verify ASM model is presented"))
+                .when(WorkReportPredicate.COMPLETED)
+                .then(new Asm2QueryWork(transformationContext).withMetricsCollector(workflowMetrics))
                 .otherwise(new NoOpWork())
                 .build();
     }

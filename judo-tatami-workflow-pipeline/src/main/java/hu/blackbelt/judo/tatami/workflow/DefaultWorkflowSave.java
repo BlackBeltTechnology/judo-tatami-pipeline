@@ -30,17 +30,22 @@ import hu.blackbelt.judo.meta.keycloak.runtime.exporter.KeycloakConfigurationExp
 import hu.blackbelt.judo.meta.liquibase.runtime.LiquibaseModel;
 import hu.blackbelt.judo.meta.measure.runtime.MeasureModel;
 import hu.blackbelt.judo.meta.psm.runtime.PsmModel;
+import hu.blackbelt.judo.meta.query.runtime.QueryModel;
 import hu.blackbelt.judo.meta.script.runtime.ScriptModel;
 import hu.blackbelt.judo.tatami.asm2keycloak.Asm2KeycloakTransformationTrace;
+import hu.blackbelt.judo.tatami.asm2query.QueryModelPersistence;
 import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
 import hu.blackbelt.judo.tatami.esm2psm.Esm2PsmTransformationTrace;
 import hu.blackbelt.judo.tatami.psm2asm.Psm2AsmTransformationTrace;
 import hu.blackbelt.judo.tatami.psm2measure.Psm2MeasureTransformationTrace;
 import hu.blackbelt.judo.tatami.script2operation.Script2OperationWork;
 
+import lombok.extern.slf4j.Slf4j;
+
 import java.io.*;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import static hu.blackbelt.judo.meta.asm.runtime.AsmModel.SaveArguments.asmSaveArgumentsBuilder;
@@ -58,6 +63,7 @@ import static hu.blackbelt.judo.tatami.asm2rdbms.Asm2RdbmsWork.getRdbmsModel;
 import static hu.blackbelt.judo.tatami.rdbms2liquibase.Rdbms2LiquibaseWork.getLiquibaseModel;
 import static hu.blackbelt.judo.tatami.workflow.ThrowingCosumerWrapper.executeWrapper;
 
+@Slf4j
 public class DefaultWorkflowSave {
 
     private static final boolean VALIDATE_MODELS_ON_SAVE = false; // do not validate models on save
@@ -85,24 +91,40 @@ public class DefaultWorkflowSave {
                         .validateModel(VALIDATE_MODELS_ON_SAVE)
                         .file(deleteFileIfExists(new File(dest, transformationContext.getModelName() + "-psm.model"))))));
 
-        transformationContext.getByClass(AsmModel.class).ifPresent(executeWrapper(catchError, (m) ->
+        // Digests of the files written in this call: the query model artifact stamps them (see below).
+        final AtomicReference<String> asmDigest = new AtomicReference<>();
+        final AtomicReference<String> measureDigest = new AtomicReference<>();
+        final AtomicReference<String> expressionDigest = new AtomicReference<>();
+        final File queryFile = new File(dest, transformationContext.getModelName() + QueryModelPersistence.QUERY_SUFFIX);
+        final boolean asmPresent = transformationContext.getByClass(AsmModel.class).isPresent();
+
+        transformationContext.getByClass(AsmModel.class).ifPresent(executeWrapper(catchError, (m) -> {
+            final File file = deleteFileIfExists(new File(dest, transformationContext.getModelName() + "-asm.model"));
             m.saveAsmModel(asmSaveArgumentsBuilder()
                     .validateModel(VALIDATE_MODELS_ON_SAVE)
-                    .file(deleteFileIfExists(new File(dest, transformationContext.getModelName() + "-asm.model"))))));
+                    .file(file));
+            asmDigest.set(digest(file));
+        }));
 
-        transformationContext.getByClass(MeasureModel.class).ifPresent(executeWrapper(catchError, (m) ->
+        transformationContext.getByClass(MeasureModel.class).ifPresent(executeWrapper(catchError, (m) -> {
+            final File file = deleteFileIfExists(new File(dest, transformationContext.getModelName() + "-measure.model"));
             m.saveMeasureModel(measureSaveArgumentsBuilder()
                     .validateModel(VALIDATE_MODELS_ON_SAVE)
-                    .file(deleteFileIfExists(new File(dest, transformationContext.getModelName() + "-measure.model"))))));
+                    .file(file));
+            measureDigest.set(digest(file));
+        }));
 
         dialectList.forEach(dialect -> getRdbmsModel(transformationContext, dialect)
                 .ifPresent(executeWrapper(catchError, (m) -> m.saveRdbmsModel(rdbmsSaveArgumentsBuilder().validateModel(VALIDATE_MODELS_ON_SAVE)
                         .file(deleteFileIfExists(new File(dest, transformationContext.getModelName() + "-" + "rdbms_" + dialect + ".model")))))));
 
-        transformationContext.getByClass(ExpressionModel.class).ifPresent(executeWrapper(catchError, (m) ->
-                m.saveExpressionModel(expressionSaveArgumentsBuilder()
-                        .validateModel(VALIDATE_MODELS_ON_SAVE)
-                        .file(deleteFileIfExists(new File(dest, transformationContext.getModelName() + "-expression.model"))))));
+        transformationContext.getByClass(ExpressionModel.class).ifPresent(executeWrapper(catchError, (m) -> {
+            final File file = deleteFileIfExists(new File(dest, transformationContext.getModelName() + "-expression.model"));
+            m.saveExpressionModel(expressionSaveArgumentsBuilder()
+                    .validateModel(VALIDATE_MODELS_ON_SAVE)
+                    .file(file));
+            expressionDigest.set(digest(file));
+        }));
 
         transformationContext.getByClass(ScriptModel.class).ifPresent(executeWrapper(catchError, (m) ->
                 m.saveScriptModel(scriptSaveArgumentsBuilder()
@@ -144,6 +166,57 @@ public class DefaultWorkflowSave {
             Files.copy(m, deleteFileIfExists(new File(dest, transformationContext.getModelName() + "-" + "script2operation.jar")).toPath());
             m.close();
         }));
+
+        // The query model is saved LAST: it stamps the digests of the ASM, measure and expression files written above,
+        // and refers to the ASM and expression files by name. It is written only next to an expression file saved in this
+        // call. A run that rewrites the ASM without writing the query model removes the artifact left by an earlier run,
+        // because it would describe the replaced ASM. A run that writes no ASM leaves it alone.
+        if (asmPresent) {
+            saveQueryModel(catchError, transformationContext, queryFile, asmDigest.get(), measureDigest.get(), expressionDigest.get());
+        }
+    }
+
+    private static void saveQueryModel(boolean catchError, TransformationContext transformationContext, File queryFile,
+                                       String asmDigest, String measureDigest, String expressionDigest) {
+        final java.util.Optional<QueryModel> queryModel = transformationContext.getByClass(QueryModel.class);
+        final boolean measureUnsaved = transformationContext.getByClass(MeasureModel.class).isPresent() && measureDigest == null;
+        // the artifact refers to <name>-asm.model / <name>-expression.model by the query model's name: it has to be the files' name
+        final boolean nameMismatch = queryModel.isPresent() && !queryModel.get().getName().equals(transformationContext.getModelName());
+        if (queryModel.isEmpty() || asmDigest == null || expressionDigest == null || measureUnsaved || nameMismatch
+                || !transformationContext.getByClass(AsmModel.class).isPresent()
+                || !transformationContext.getByClass(ExpressionModel.class).isPresent()) {
+            deleteFileIfExists(queryFile);
+            if (queryModel.isPresent()) {
+                log.warn("Query model {} is not saved: the ASM, measure and expression files of this run were not all written", queryModel.get().getName());
+            }
+            return;
+        }
+        executeWrapper(catchError, (QueryModel m) -> {
+            try {
+                final QueryModelPersistence.SaveResult result = QueryModelPersistence.save(QueryModelPersistence.SaveArguments.saveArguments()
+                        .queryModel(m)
+                        .asmModel(transformationContext.getByClass(AsmModel.class).get())
+                        .expressionModel(transformationContext.getByClass(ExpressionModel.class).get())
+                        .asmDigest(asmDigest)
+                        .measureDigest(measureDigest)
+                        .expressionDigest(expressionDigest)
+                        .file(queryFile)
+                        .build());
+                if (!result.isWritten()) {
+                    // save() already deleted a stale file; make it certain for the next reader
+                    deleteFileIfExists(queryFile);
+                }
+            } catch (Exception e) {
+                deleteFileIfExists(queryFile);
+                throw e;
+            }
+        }).accept(queryModel.get());
+    }
+
+    private static String digest(File file) throws IOException {
+        try (InputStream in = new FileInputStream(file)) {
+            return QueryModelPersistence.sha256Hex(in);
+        }
     }
 
     private static File deleteFileIfExists(File file) {

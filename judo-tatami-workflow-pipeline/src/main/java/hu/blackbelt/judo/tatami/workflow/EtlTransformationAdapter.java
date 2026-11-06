@@ -64,6 +64,12 @@ public class EtlTransformationAdapter implements TransformationAdapter {
         PipelineStage.JSL2UI
     );
 
+    /**
+     * The ESM-path workflow of the last single-stage run (its parameters and transformation context), for inspection by
+     * tests of the single-stage ignore flags.
+     */
+    private volatile AbstractTatamiPipelineWorkflow lastEsmWorkflow;
+
     private final EsmModel esmModel;
     private final JslDslModel jslModel;
     private final PsmModel psmModel;
@@ -134,6 +140,7 @@ public class EtlTransformationAdapter implements TransformationAdapter {
         configureEsmStageIgnores(stage, builder);
 
         AbstractTatamiPipelineWorkflow workflow = createEsmWorkflow(stage, builder.build());
+        lastEsmWorkflow = workflow;
         WorkReport report = workflow.startDefaultWorkflow();
         if (report.getStatus() == WorkStatus.FAILED) {
             throw new RuntimeException(report.getError() != null
@@ -221,6 +228,7 @@ public class EtlTransformationAdapter implements TransformationAdapter {
         if (stage != PipelineStage.PSM2ASM)         builder.ignorePsm2Asm(true);
         if (stage != PipelineStage.PSM2MEASURE)     builder.ignorePsm2Measure(true);
         if (stage != PipelineStage.ASM2EXPRESSION)  builder.ignoreAsm2Expression(true);
+        if (stage != PipelineStage.ASM2QUERY)       builder.ignoreAsm2Query(true);
         if (stage != PipelineStage.ASM2KEYCLOAK)    builder.ignoreAsm2Keycloak(true);
         if (stage != PipelineStage.ASM2SCRIPT)      builder.ignoreAsm2Script(true);
         if (stage != PipelineStage.ASM2RDBMS)       builder.ignoreAsm2Rdbms(true);
@@ -258,5 +266,12 @@ public class EtlTransformationAdapter implements TransformationAdapter {
             default:
                 throw new IllegalArgumentException("Unsupported ESM-path ETL stage: " + stage);
         }
+    }
+
+    /**
+     * @return the ESM-path workflow of the last single-stage run, {@code null} before the first one
+     */
+    AbstractTatamiPipelineWorkflow getLastEsmWorkflow() {
+        return lastEsmWorkflow;
     }
 }

@@ -23,6 +23,7 @@ package hu.blackbelt.judo.tatami.workflow.pipeline;
 import hu.blackbelt.judo.meta.esm.runtime.EsmModel;
 import hu.blackbelt.judo.meta.psm.runtime.PsmModel;
 import hu.blackbelt.judo.tatami.asm2expression.Asm2ExpressionWork;
+import hu.blackbelt.judo.tatami.asm2query.Asm2QueryWork;
 import hu.blackbelt.judo.tatami.asm2keycloak.Asm2KeycloakWork;
 import hu.blackbelt.judo.tatami.asm2rdbms.Asm2RdbmsWork;
 import hu.blackbelt.judo.tatami.asm2script.Asm2ScriptWork;
@@ -33,6 +34,7 @@ import hu.blackbelt.judo.tatami.core.workflow.work.Work;
 import hu.blackbelt.judo.tatami.core.workflow.work.WorkReport;
 import hu.blackbelt.judo.tatami.core.workflow.work.WorkStatus;
 import hu.blackbelt.judo.tatami.esm2psm.Esm2PsmWork;
+import hu.blackbelt.judo.tatami.esm2ui.Esm2UiWork;
 import hu.blackbelt.judo.tatami.psm2asm.Psm2AsmWork;
 import hu.blackbelt.judo.tatami.psm2measure.Psm2MeasureWork;
 import hu.blackbelt.judo.tatami.rdbms2liquibase.Rdbms2LiquibaseWork;
@@ -163,6 +165,14 @@ public abstract class AbstractPipelineWorkflow {
         return new Asm2ExpressionWork(transformationContext).withMetricsCollector(metrics);
     }
 
+    /**
+     * The query stage. {@link Asm2QueryWork} builds the query model from the expression model {@code Asm2ExpressionWork}
+     * created in this run, and skips with a WARN (nothing put into the context) when there is none.
+     */
+    protected Work createAsm2QueryWork() {
+        return new Asm2QueryWork(transformationContext).withMetricsCollector(metrics);
+    }
+
     protected Work createAsm2ScriptWork() {
         return new Asm2ScriptWork(transformationContext).withMetricsCollector(metrics);
     }
@@ -181,6 +191,10 @@ public abstract class AbstractPipelineWorkflow {
 
     protected Work createScript2OperationWork() {
         return new Script2OperationWork(transformationContext).withMetricsCollector(metrics);
+    }
+
+    protected Work createEsm2UiWork() {
+        return new Esm2UiWork(transformationContext).withMetricsCollector(metrics);
     }
 
     // -------------------------------------------------------------------------
@@ -224,6 +238,15 @@ public abstract class AbstractPipelineWorkflow {
                 ? Optional.of(createExpressionValidationWork())
                 : Optional.empty();
 
+        // requires the ASM (psm2asm) of this run; without an expression model of this run the work itself skips with a WARN
+        if (!p.getIgnoreAsm2Query() && p.getIgnorePsm2Asm()) {
+            log.warn("Query model is not built: the {} stage is enabled but {} is ignored, there is no ASM model of this run",
+                    "asm2query", "psm2asm");
+        }
+        Optional<Work> asm2QueryWork = (p.getIgnoreAsm2Query() || p.getIgnorePsm2Asm())
+                ? Optional.empty()
+                : Optional.of(createAsm2QueryWork());
+
         Optional<Work> asm2ScriptWork = p.getIgnoreAsm2Script()
                 ? Optional.empty()
                 : Optional.of(createAsm2ScriptWork());
@@ -235,6 +258,9 @@ public abstract class AbstractPipelineWorkflow {
         Optional<Work> script2OperationWork = (p.getIgnoreAsm2Script() || p.getIgnoreScript2Operation())
                 ? Optional.empty()
                 : Optional.of(createScript2OperationWork());
+
+        Optional<Work> esm2UiWork = p.getIgnoreEsm2Ui()
+                ? Optional.empty() : Optional.of(createEsm2UiWork());
 
         Stream<Optional<Work>> rdbmsWorks = p.getIgnoreAsm2Rdbms()
                 ? Stream.empty()
@@ -252,11 +278,17 @@ public abstract class AbstractPipelineWorkflow {
                     .execute(
                             Optional.of(aNewParallelFlow()
                                     .named("Source Validations")
-                                    .execute(Stream.of(validateEsmWork, validatePsmWork))
+                                    .execute(Stream.of(validateEsmWork))
                                     .build()),
                             Optional.of(aNewParallelFlow()
                                     .named("ESM Transformations")
-                                    .execute(Stream.of(esm2PsmWork))
+                                    .execute(Stream.of(esm2PsmWork, esm2UiWork))
+                                    .build()),
+                            // PSM validation needs the PSM produced by esm2psm (or the loaded source PSM when
+                            // esm2psm is ignored); it used to run before esm2psm and failed for ESM input.
+                            Optional.of(aNewParallelFlow()
+                                    .named("PSM Validations")
+                                    .execute(Stream.of(validatePsmWork))
                                     .build()),
                             Optional.of(aNewParallelFlow()
                                     .named("PSM Transformations")
@@ -277,20 +309,23 @@ public abstract class AbstractPipelineWorkflow {
                                     .execute(Stream.concat(
                                             Stream.of(expressionValidationWork, script2OperationWork),
                                             liquibaseWorks))
-                                    .build())
+                                    .build()),
+                            // after the last parallel block: never concurrent with work over the ASM or expression ResourceSet
+                            asm2QueryWork
                     ).build();
         } else {
             workflow = aNewSequentialFlow()
                     .named("Full Pipeline (sequential)")
                     .execute(Stream.concat(
-                            Stream.of(validateEsmWork, validatePsmWork,
-                                    esm2PsmWork,
+                            Stream.of(validateEsmWork,
+                                    esm2PsmWork, esm2UiWork,
+                                    validatePsmWork,
                                     psm2AsmWork, psm2MeasureWork,
                                     validateAsmWork,
                                     asm2ExpressionWork, expressionValidationWork,
                                     asm2KeycloakWork, asm2ScriptWork,
                                     script2OperationWork),
-                            Stream.concat(rdbmsWorks, liquibaseWorks)
+                            Stream.concat(Stream.concat(rdbmsWorks, liquibaseWorks), Stream.of(asm2QueryWork))
                     )).build();
         }
 
