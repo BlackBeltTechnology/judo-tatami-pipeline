@@ -62,6 +62,10 @@ public class PipelineParameters {
     @Builder.Default
     private Boolean ignoreAsm2Expression = false;
 
+    /** The query stage ({@code asm2query}); needs the expression model created in the same run. */
+    @Builder.Default
+    private Boolean ignoreAsm2Query = false;
+
     @Builder.Default
     private Boolean ignoreAsm2Script = false;
 

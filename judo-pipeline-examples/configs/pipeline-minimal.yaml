@@ -13,19 +13,17 @@ engine: ETL
 parallel: false
 
 stages:
-  - name: esm2psm
+  esm2psm:
     enabled: true
-  - name: psm2asm
+  psm2asm:
     enabled: true
-  - name: psm2measure
+  psm2measure:
     enabled: true
-  - name: asm2rdbms
-    enabled: true
-    dialects:
-      - name: hsqldb
-        enabled: true
-  - name: rdbms2liquibase
+  asm2rdbms:
     enabled: true
     dialects:
       - name: hsqldb
         enabled: true
+  rdbms2liquibase:
+    enabled: true
+    # dialects come from asm2rdbms

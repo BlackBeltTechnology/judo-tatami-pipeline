@@ -40,3 +40,12 @@ trees, and diffs them. Constructed with a `ComparisonMode`, optionally with a
   present; attribute fields appear only when `attributeName` is non-null.
   Creates the parent directory via `outputFile.getParentFile().mkdirs()`, so the
   file must have a parent — a bare relative filename NPEs.
+- **`compareOutputs(String, Path, Path)`** and **`compareOutputDirectories(Path, Path)`**
+  — public: diff two already written output trees (no pipeline is run); the
+  first tree is the baseline ("ETL") side. Files are matched by relative path;
+  missing / extra files are reported.
+- **Query artifact (`*-query.model`)** — never compared as text, in any mode
+  (`STRICT` included): aliases, `Target.index` and root order follow the build
+  order, so two equal builds differ textually. It is compared per key by
+  `QueryModelComparison.compareFiles` (loaded against the `-asm.model` and
+  `-expression.model` next to it). See change: persisted-query-model.

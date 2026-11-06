@@ -115,6 +115,63 @@ class ConfigTranslatorTest {
     }
 
     // =========================================================================
+    // persisted-query-model — ASM2QUERY → ignoreAsm2Query
+    // =========================================================================
+
+    @Nested
+    @DisplayName("Query stage mapping")
+    class QueryStageMapping {
+
+        private PipelineConfig config(StageConfig... stages) {
+            return PipelineConfig.builder().engine(TransformationEngine.ZETA).stages(List.of(stages)).build();
+        }
+
+        private StageConfig stage(PipelineStage stage, boolean enabled) {
+            return StageConfig.builder().stage(stage).enabled(enabled).build();
+        }
+
+        @Test
+        @DisplayName("ASM2QUERY enabled next to ASM2EXPRESSION → ignoreAsm2Query false")
+        void queryStageEnabled() {
+            PipelineParameters params = ConfigTranslator.toPipelineParameters(config(
+                    stage(PipelineStage.PSM2ASM, true), stage(PipelineStage.PSM2MEASURE, true),
+                    stage(PipelineStage.ASM2EXPRESSION, true), stage(PipelineStage.ASM2QUERY, true)));
+
+            assertThat(params.getIgnoreAsm2Query()).isFalse();
+            assertThat(params.getIgnoreAsm2Expression()).isFalse();
+        }
+
+        @Test
+        @DisplayName("ASM2QUERY absent → ignoreAsm2Query true")
+        void queryStageAbsent() {
+            PipelineParameters params = ConfigTranslator.toPipelineParameters(config(
+                    stage(PipelineStage.PSM2ASM, true), stage(PipelineStage.ASM2EXPRESSION, true)));
+
+            assertThat(params.getIgnoreAsm2Query()).isTrue();
+        }
+
+        @Test
+        @DisplayName("ASM2QUERY disabled → ignoreAsm2Query true")
+        void queryStageDisabled() {
+            PipelineParameters params = ConfigTranslator.toPipelineParameters(config(
+                    stage(PipelineStage.PSM2ASM, true), stage(PipelineStage.ASM2EXPRESSION, true),
+                    stage(PipelineStage.ASM2QUERY, false)));
+
+            assertThat(params.getIgnoreAsm2Query()).isTrue();
+        }
+
+        @Test
+        @DisplayName("ASM2QUERY without ASM2EXPRESSION → both flags as configured, translation does not fail")
+        void queryStageWithoutExpressionStage() {
+            PipelineParameters params = ConfigTranslator.toPipelineParameters(config(
+                    stage(PipelineStage.PSM2ASM, true), stage(PipelineStage.ASM2QUERY, true)));
+
+            assertThat(params.getIgnoreAsm2Query()).isFalse();
+            assertThat(params.getIgnoreAsm2Expression()).isTrue();
+        }
+    }
+
+    // =========================================================================
     // 2.2 — Dialect list extraction
     // =========================================================================
 

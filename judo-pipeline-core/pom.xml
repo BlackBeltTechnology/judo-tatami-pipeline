@@ -50,5 +50,16 @@
             <version>5.8.0</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>hu.blackbelt.judo.meta</groupId>
+            <artifactId>hu.blackbelt.judo.meta.esm.model.northwind</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- boot test: the runtime's Guice model loader reads the pipeline output (persisted-query-model) -->
+        <dependency>
+            <groupId>hu.blackbelt.judo.runtime</groupId>
+            <artifactId>judo-runtime-core-guice</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

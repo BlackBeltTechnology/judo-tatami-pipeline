@@ -40,6 +40,7 @@ public final class ConfigTranslator {
         builder.ignoreAsm2Keycloak(isStageIgnored(config, PipelineStage.ASM2KEYCLOAK));
         builder.ignoreRdbms2Liquibase(isStageIgnored(config, PipelineStage.RDBMS2LIQUIBASE));
         builder.ignoreAsm2Expression(isStageIgnored(config, PipelineStage.ASM2EXPRESSION));
+        builder.ignoreAsm2Query(isStageIgnored(config, PipelineStage.ASM2QUERY));
         builder.ignoreAsm2Script(isStageIgnored(config, PipelineStage.ASM2SCRIPT));
         builder.ignoreScript2Operation(isStageIgnored(config, PipelineStage.SCRIPT2OPERATION));
         builder.ignoreEsm2Ui(isStageIgnored(config, PipelineStage.ESM2UI));

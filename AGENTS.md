@@ -5,7 +5,7 @@
 `judo-tatami-pipeline` is the composition layer that turns the estate's
 individual tatami transformations into one runnable end-to-end pipeline. A
 declarative `pipeline.yaml` names an ordered set of `PipelineStage` values
-(`ESM2PSM`, `JSL2PSM`, `PSM2ASM`, `PSM2MEASURE`, `ASM2EXPRESSION`,
+(`ESM2PSM`, `JSL2PSM`, `PSM2ASM`, `PSM2MEASURE`, `ASM2EXPRESSION`, `ASM2QUERY`,
 `ASM2KEYCLOAK`, `ASM2SCRIPT`, `ASM2RDBMS` with its per-dialect fan-out,
 `RDBMS2LIQUIBASE`, `SCRIPT2OPERATION`, `ESM2UI`, `JSL2UI`) plus the code
 generators to run afterwards; `YamlConfigLoader` parses it into a

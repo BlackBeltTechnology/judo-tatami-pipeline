@@ -134,7 +134,7 @@ public class PipelineAggregatorImpl implements PipelineAggregator {
             StageConfig stageConfig = config.getStage(stageName);
             if (stageConfig == null) {
                 throw new IllegalArgumentException(
-                    "Unknown stage: " + stageName + ". Valid stages: esm2psm, psm2asm, asm2rdbms");
+                    "Unknown stage: " + stageName + ". Valid stages: " + YamlConfigLoader.validStageNames());
             }
 
             return executeStageInternal(stageConfig);

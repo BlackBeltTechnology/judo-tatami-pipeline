@@ -88,9 +88,11 @@
         <judo-meta-expression-asm-version>1.0.5.20261103_234238_a5901cf7_feature_JNG_6349_AddZetaValidatiob</judo-meta-expression-asm-version>
         <judo-meta-expression-esm-version>1.0.2.20261105_085918_4a9cba84_feature_JNG_6349_AddZetaValidatiob</judo-meta-expression-esm-version>
         <judo-meta-expression-psm-version>1.0.5.20261103_234230_459f4e35_feature_JNG_6349_AddZetaValidatiob</judo-meta-expression-psm-version>
+        <judo-meta-query-version>1.0.3.20261103_233303_0a513a0c_feature_JNG_6349_AddZetaValidatiob</judo-meta-query-version>
         <judo-meta-measure-version>1.0.2.20261103_233614_dd7c37db_feature_JNG_6349_AddZetaValidatiob</judo-meta-measure-version>
         <judo-meta-liquibase-version>1.0.2.20261103_233219_79331be6_feature_JNG_6349_AddZetaValidatiob</judo-meta-liquibase-version>
         <judo-meta-keycloak-version>1.0.1.20261103_233212_f93e1fba_feature_JNG_6349_AddZetaValidatiob</judo-meta-keycloak-version>
+        <judo-runtime-core-version>1.0.6.20261104_005242_115b5933_feature_JNG_6349_AddZetaValidatiob</judo-runtime-core-version>
         <judo-dispatcher-api-version>1.0.3.20260311_104219_ef26bd53_develop</judo-dispatcher-api-version>
         <judo-script-codegen-version>1.1.0.20261105_091316_e1661455_feature_JNG_6349_AddZetaValidatiob</judo-script-codegen-version>
         <judo-dao-api-version>1.0.4.20260311_102800_7e7131d1_develop</judo-dao-api-version>
@@ -506,6 +508,17 @@
 
             <dependency>
                 <groupId>hu.blackbelt.judo.meta</groupId>
+                <artifactId>hu.blackbelt.judo.meta.query.model</artifactId>
+                <version>${judo-meta-query-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.meta</groupId>
+                <artifactId>hu.blackbelt.judo.meta.query.osgi</artifactId>
+                <version>${judo-meta-query-version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>hu.blackbelt.judo.meta</groupId>
                 <artifactId>hu.blackbelt.judo.meta.liquibase.model</artifactId>
                 <version>${judo-meta-liquibase-version}</version>
             </dependency>
@@ -571,6 +584,18 @@
             <dependency>
                 <groupId>hu.blackbelt.judo.tatami</groupId>
                 <artifactId>judo-tatami-asm2expression</artifactId>
+                <version>${judo-tatami-base-version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>hu.blackbelt.judo.runtime</groupId>
+                <artifactId>judo-runtime-core-guice</artifactId>
+                <version>${judo-runtime-core-version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-asm2query</artifactId>
                 <version>${judo-tatami-base-version}</version>
             </dependency>
 

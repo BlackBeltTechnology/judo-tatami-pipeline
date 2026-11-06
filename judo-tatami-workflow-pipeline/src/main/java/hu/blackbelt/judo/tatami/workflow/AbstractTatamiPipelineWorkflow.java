@@ -148,6 +148,10 @@ public abstract class AbstractTatamiPipelineWorkflow {
                 Optional.empty() :
                 Optional.of(workflowHelper.createAsm2ExpressionWork(parameters.getValidateModels()));
 
+        Optional<Work> createQueryWork = parameters.getIgnorePsm2Asm() || parameters.getIgnoreAsm2Query() || workflowHelper.asm2QueryOutputPredicate().get() ?
+                Optional.empty() :
+                Optional.of(workflowHelper.createAsm2QueryWork());
+
         Optional<Work> createScriptWork = parameters.getIgnorePsm2Asm() || parameters.getIgnoreAsm2Script() || workflowHelper.asm2ScriptOutputPredicate().get()  ?
                 Optional.empty() :
                 Optional.of(workflowHelper.createAsm2ScriptWork());
@@ -212,7 +216,9 @@ public abstract class AbstractTatamiPipelineWorkflow {
                                                     Stream.of(createOperationWork),
                                                     createLiquibaseWorks
                                             ))
-                                            .build())
+                                            .build()),
+                            // after the last parallel block: never concurrent with work over the ASM or expression ResourceSet
+                            createQueryWork
 
                     ).build();
         } else {
@@ -223,7 +229,9 @@ public abstract class AbstractTatamiPipelineWorkflow {
                                     Stream.of(validateEsmWork, validatePsmWork, createPsmWork,
                                             createAsmWork, createMeasure,
                                             createExpressionWork, createKeycloakWork, createScriptWork, createOperationWork),
-                                    Stream.concat(createRdbmsWorks, createLiquibaseWorks)
+                                    Stream.concat(
+                                            Stream.concat(createRdbmsWorks, createLiquibaseWorks),
+                                            Stream.of(createQueryWork))
                             )
                     ).build();
         }
