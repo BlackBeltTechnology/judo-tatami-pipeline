@@ -13,6 +13,13 @@
     <name>JUDO Pipeline Testing</name>
     <description>Testing utilities and integration tests for the JUDO Pipeline</description>
     <dependencies>
+        <!-- ETL/EVL engines for EpsilonPipelineWorkflow in the ETL-vs-Zeta comparison tests (split-etl-artifacts) -->
+        <dependency>
+            <groupId>hu.blackbelt.judo.tatami</groupId>
+            <artifactId>judo-tatami-workflow-pipeline-etl</artifactId>
+            <type>pom</type>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>hu.blackbelt.judo.tatami</groupId>
             <artifactId>judo-pipeline-api</artifactId>
@@ -41,7 +48,7 @@
         </dependency>
         <dependency>
             <groupId>hu.blackbelt.judo.tatami</groupId>
-            <artifactId>judo-tatami-workflow</artifactId>
+            <artifactId>judo-tatami-workflow-pipeline</artifactId>
             <version>${revision}</version>
         </dependency>
         <dependency>
@@ -53,6 +60,11 @@
         <dependency>
             <groupId>hu.blackbelt.judo.meta</groupId>
             <artifactId>hu.blackbelt.judo.meta.esm.model.northwind</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>hu.blackbelt.judo.meta</groupId>
+            <artifactId>hu.blackbelt.judo.meta.ui.model</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

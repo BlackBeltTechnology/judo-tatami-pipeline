@@ -54,6 +54,13 @@ public enum PipelineStage {
     ASM2EXPRESSION,
 
     /**
+     * ASM to Query transformation stage.
+     * Builds the Query Model from the ASM and the Expression Model created in the same run; the pipeline saves it
+     * as {@code <name>-query.model} next to the ASM and expression files.
+     * Source: judo-tatami-base. Depends on PSM2ASM and ASM2EXPRESSION; skipped with a warning without the latter.
+     */
+    ASM2QUERY,
+    /**
      * ASM to Keycloak transformation stage.
      * Transforms Abstract Syntax Model to Keycloak configuration model.
      * Source: judo-tatami-base. Depends on PSM2ASM.

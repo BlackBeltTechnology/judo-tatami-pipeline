@@ -11,18 +11,18 @@ import static org.assertj.core.api.Assertions.*;
 class PipelineStageTest {
 
     @Test
-    @DisplayName("Should have 12 values covering all transformation stages")
+    @DisplayName("Should have 13 values covering all transformation stages")
     void shouldHaveTwelveValues() {
-        assertThat(PipelineStage.values()).hasSize(12);
+        assertThat(PipelineStage.values()).hasSize(13);
     }
 
     @Test
-    @DisplayName("Should contain all 12 expected stage names")
+    @DisplayName("Should contain all 13 expected stage names")
     void shouldContainAllExpectedStages() {
         assertThat(PipelineStage.values()).extracting(PipelineStage::name)
             .containsExactlyInAnyOrder(
                 "ESM2PSM", "JSL2PSM", "PSM2ASM", "PSM2MEASURE",
-                "ASM2EXPRESSION", "ASM2KEYCLOAK", "ASM2SCRIPT", "ASM2RDBMS",
+                "ASM2EXPRESSION", "ASM2QUERY", "ASM2KEYCLOAK", "ASM2SCRIPT", "ASM2RDBMS",
                 "RDBMS2LIQUIBASE", "SCRIPT2OPERATION", "ESM2UI", "JSL2UI"
             );
     }
@@ -55,6 +55,12 @@ class PipelineStageTest {
     @DisplayName("Should return ASM2EXPRESSION from valueOf")
     void shouldReturnAsm2ExpressionFromValueOf() {
         assertThat(PipelineStage.valueOf("ASM2EXPRESSION")).isSameAs(PipelineStage.ASM2EXPRESSION);
+    }
+
+    @Test
+    @DisplayName("Should return ASM2QUERY from valueOf")
+    void shouldReturnAsm2QueryFromValueOf() {
+        assertThat(PipelineStage.valueOf("ASM2QUERY")).isSameAs(PipelineStage.ASM2QUERY);
     }
 
     @Test

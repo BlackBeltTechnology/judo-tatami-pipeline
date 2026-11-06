@@ -1,24 +1,29 @@
 # pipeline-minimal.yaml
 # Minimal pipeline configuration — runs all stages with ETL engine, no generators.
 # Suitable as a quick smoke test.
+#
+# engine: ETL needs the optional ETL/EVL add-ons (split-etl-artifacts). Add them as a plugin dependency:
+#   <plugin> … <dependencies><dependency>
+#     <groupId>hu.blackbelt.judo.tatami</groupId><artifactId>judo-tatami-workflow-pipeline-etl</artifactId>
+#     <version>${judo-tatami-pipeline-version}</version><type>pom</type>
+#   </dependency></dependencies> </plugin>
+# Without them each ETL stage fails with EtlEngineMissingException naming the missing artifact.
 
 engine: ETL
 parallel: false
 
 stages:
-  - name: esm2psm
+  esm2psm:
     enabled: true
-  - name: psm2asm
+  psm2asm:
     enabled: true
-  - name: psm2measure
+  psm2measure:
     enabled: true
-  - name: asm2rdbms
-    enabled: true
-    dialects:
-      - name: hsqldb
-        enabled: true
-  - name: rdbms2liquibase
+  asm2rdbms:
     enabled: true
     dialects:
       - name: hsqldb
         enabled: true
+  rdbms2liquibase:
+    enabled: true
+    # dialects come from asm2rdbms

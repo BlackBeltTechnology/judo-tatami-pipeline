@@ -12,7 +12,11 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * Thread-safe implementation that supports concurrent reads and synchronized writes.
  * Adapters are selected by matching the effective engine (stage override or pipeline default)
  * and whether the adapter supports the given stage.
+ *
+ * @deprecated Use {@code hu.blackbelt.judo.pipeline.core.PipelineFacade} from judo-pipeline-core instead.
+ *             The facade delegates to the actual workflow pipeline and passes TransformationContext to generators.
  */
+@Deprecated
 public class PipelineAggregatorImpl implements PipelineAggregator {
 
     private final PipelineConfig config;
@@ -130,7 +134,7 @@ public class PipelineAggregatorImpl implements PipelineAggregator {
             StageConfig stageConfig = config.getStage(stageName);
             if (stageConfig == null) {
                 throw new IllegalArgumentException(
-                    "Unknown stage: " + stageName + ". Valid stages: esm2psm, psm2asm, asm2rdbms");
+                    "Unknown stage: " + stageName + ". Valid stages: " + YamlConfigLoader.validStageNames());
             }
 
             return executeStageInternal(stageConfig);

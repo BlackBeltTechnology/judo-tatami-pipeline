@@ -26,6 +26,7 @@ import hu.blackbelt.judo.pipeline.PipelineConfig;
 import hu.blackbelt.judo.pipeline.PipelineResult;
 import hu.blackbelt.judo.pipeline.PipelineStatus;
 import hu.blackbelt.judo.pipeline.TransformationEngine;
+import hu.blackbelt.judo.tatami.asm2query.QueryModelPersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -281,6 +282,22 @@ public class PipelineComparator {
     }
 
     /**
+     * Compares two already written output trees and reports the verdict (no pipeline is executed). The first tree is the
+     * baseline (the "ETL" side of the report), the second the candidate.
+     *
+     * @param modelName the model name for reporting
+     * @param baseline  the baseline output directory
+     * @param candidate the candidate output directory
+     * @return {@code EQUIVALENT}, or {@code DIFFERENT} with the differences
+     */
+    public ComparisonResult compareOutputs(String modelName, Path baseline, Path candidate) {
+        List<ModelDifference> differences = compareOutputDirectories(baseline, candidate);
+        return differences.isEmpty()
+            ? ComparisonResult.builder().modelName(modelName).mode(mode).equivalent()
+            : ComparisonResult.builder().modelName(modelName).mode(mode).different(differences);
+    }
+
+    /**
      * Compares output model files in two directories.
      * <p>
      * The comparison strategy depends on the {@link ComparisonMode}:
@@ -289,8 +306,11 @@ public class PipelineComparator {
      *   <li>STRUCTURAL: EMF-aware structural comparison (ignores XMI IDs)</li>
      *   <li>LENIENT: STRUCTURAL + ignores whitespace and ordering</li>
      * </ul>
+     * A {@code <name>-query.model} artifact is never compared as text, in any mode (STRICT included): its aliases,
+     * {@code Target.index} values and root order depend on the build order, so two equal builds differ textually. It is
+     * compared per key by {@link QueryModelComparison}.
      */
-    private List<ModelDifference> compareOutputDirectories(Path etlDir, Path zetaDir) {
+    public List<ModelDifference> compareOutputDirectories(Path etlDir, Path zetaDir) {
         List<ModelDifference> differences = new ArrayList<>();
 
         try {
@@ -329,6 +349,9 @@ public class PipelineComparator {
     }
 
     private List<ModelDifference> compareModelFiles(Path etlFile, Path zetaFile, String relativePath) {
+        if (isQueryModel(etlFile)) {
+            return QueryModelComparison.compareFiles(etlFile, zetaFile, relativePath);
+        }
         try {
             switch (mode) {
                 case STRICT -> {
@@ -400,6 +423,10 @@ public class PipelineComparator {
             log.warn("Cannot compare EMF models {}: {}", relativePath, e.getMessage());
             return List.of();
         }
+    }
+
+    private static boolean isQueryModel(Path file) {
+        return file.getFileName().toString().endsWith(QueryModelPersistence.QUERY_SUFFIX);
     }
 
     private String normalizeXmi(String content) {

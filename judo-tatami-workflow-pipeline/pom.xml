@@ -7,9 +7,10 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xs
       <version>${revision}</version>
   </parent>
   
-  <artifactId>judo-tatami-workflow</artifactId>
+  <!-- Was judo-tatami-workflow: same GAV (and Bundle-SymbolicName) as runtime/judo-tatami's module, so installs overwrote each other. split-etl-artifacts -->
+  <artifactId>judo-tatami-workflow-pipeline</artifactId>
   <packaging>bundle</packaging>
-  <name>Judo :: Tatami :: Workflow</name>
+  <name>JUDO Pipeline Workflow</name>
   
   <build>  
         <plugins>
@@ -115,6 +116,10 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xs
         </dependency>
         <dependency>
             <groupId>hu.blackbelt.judo.tatami</groupId>
+            <artifactId>judo-tatami-asm2query</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>hu.blackbelt.judo.tatami</groupId>
             <artifactId>judo-tatami-asm2script</artifactId>
         </dependency>
         <dependency>
@@ -136,11 +141,6 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xs
         <dependency>
             <groupId>hu.blackbelt.judo.tatami</groupId>
             <artifactId>judo-tatami-jsl-workflow</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>hu.blackbelt.epsilon</groupId>
-            <artifactId>epsilon-runtime-execution</artifactId>
         </dependency>
 
         <dependency>
@@ -170,6 +170,10 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xs
         <dependency>
             <groupId>hu.blackbelt.judo.meta</groupId>
             <artifactId>hu.blackbelt.judo.meta.liquibase.model</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>hu.blackbelt.judo.meta</groupId>
+            <artifactId>hu.blackbelt.judo.meta.query.model</artifactId>
         </dependency>
         <dependency>
             <groupId>hu.blackbelt.bundles.throwing-function</groupId>
@@ -208,6 +212,11 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xs
             <version>5.1.0</version>
         </dependency>
 
+        <dependency>
+            <groupId>hu.blackbelt.judo.meta</groupId>
+            <artifactId>hu.blackbelt.judo.meta.esm.model.northwind</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
