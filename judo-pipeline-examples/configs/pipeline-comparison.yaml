@@ -8,27 +8,36 @@
 #   3. Compare outputs using the configured comparison mode
 #
 # Set pipeline.comparisonMode to STRICT | STRUCTURAL | LENIENT
+#
+# engine: ETL needs the optional ETL/EVL add-ons (split-etl-artifacts). Add them as a plugin dependency:
+#   <plugin> … <dependencies><dependency>
+#     <groupId>hu.blackbelt.judo.tatami</groupId><artifactId>judo-tatami-workflow-pipeline-etl</artifactId>
+#     <version>${judo-tatami-pipeline-version}</version><type>pom</type>
+#   </dependency></dependencies> </plugin>
+# Without them each ETL stage fails with EtlEngineMissingException naming the missing artifact.
 
 engine: ETL
 parallel: true
 
 stages:
-  - name: esm2psm
+  esm2psm:
     enabled: true
-  - name: psm2asm
+  psm2asm:
     enabled: true
-  - name: psm2measure
+  psm2measure:
     enabled: true
-  - name: asm2rdbms
+  asm2expression:
+    enabled: true
+  asm2query:
+    enabled: true
+  asm2rdbms:
     enabled: true
     dialects:
       - name: hsqldb
         enabled: true
-  - name: rdbms2liquibase
+  rdbms2liquibase:
     enabled: true
-    dialects:
-      - name: hsqldb
-        enabled: true
+    # dialects come from asm2rdbms
 
 # No generators in comparison mode — comparing transformation outputs only
 generators: []

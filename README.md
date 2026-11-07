@@ -75,17 +75,18 @@ See [docs/migration-guide.md](docs/migration-guide.md) for migrating from the le
 | Stage | Input | Output |
 |-------|-------|--------|
 | `esm2psm` | ESM | PSM |
-| `jsl2psm` | JSL | PSM |
+| `jsl2psm` | JSL | PSM (not accepted in the YAML of this workflow) |
 | `psm2asm` | PSM | ASM |
 | `psm2measure` | PSM | Measure |
 | `asm2expression` | ASM | Expression |
+| `asm2query` | ASM + Expression | Query (`<name>-query.model`, needs `asm2expression`) |
 | `asm2keycloak` | ASM | Keycloak |
 | `asm2script` | ASM | Script |
 | `asm2rdbms` | ASM | RDBMS |
 | `rdbms2liquibase` | RDBMS | Liquibase |
 | `script2operation` | Script | Operation |
 | `esm2ui` | ESM | UI |
-| `jsl2ui` | JSL | UI |
+| `jsl2ui` | JSL | UI (not accepted in the YAML of this workflow) |
 
 ## Transformation Engines
 

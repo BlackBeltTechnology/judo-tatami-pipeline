@@ -17,13 +17,13 @@ engine: ZETA
 parallel: false   # Disable parallelism for reproducible benchmarks
 
 stages:
-  - name: esm2psm
+  esm2psm:
     enabled: true
-  - name: psm2asm
+  psm2asm:
     enabled: true
-  - name: psm2measure
+  psm2measure:
     enabled: true
-  - name: asm2rdbms
+  asm2rdbms:
     enabled: true
     dialects:
       - name: hsqldb

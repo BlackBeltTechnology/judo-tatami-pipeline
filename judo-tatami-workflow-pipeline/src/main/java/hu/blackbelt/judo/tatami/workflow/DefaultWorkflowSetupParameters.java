@@ -124,6 +124,9 @@ public class DefaultWorkflowSetupParameters {
     private Boolean ignoreAsm2Expression = false;
 
     @Builder.Default
+    private Boolean ignoreAsm2Query = false;
+
+    @Builder.Default
     private Boolean ignoreAsm2Script = false;
 
     @Builder.Default
