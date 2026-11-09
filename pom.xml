@@ -68,7 +68,7 @@
         <judo-tatami-core-version>1.1.4.20261106_234338_1cb4f5e2_develop</judo-tatami-core-version>
         <judo-tatami-util-version>1.0.0.20261107_063133_e1940ef5_develop</judo-tatami-util-version>
         <judo-tatami-base-version>1.1.6.20261107_064330_0666e69e_develop</judo-tatami-base-version>
-        <judo-tatami-jsl-version>1.1.4.20261107_065854_89f747df_develop</judo-tatami-jsl-version>
+        <judo-tatami-jsl-version>1.1.4.20261109_065050_a104c716_develop</judo-tatami-jsl-version>
         <judo-tatami-client-version>1.1.0.20261107_065002_c254e388_develop</judo-tatami-client-version>
         <judo-tatami-version>1.1.0.20261107_065438_832c5d50_develop</judo-tatami-version>
 
@@ -92,7 +92,7 @@
         <judo-meta-measure-version>1.0.2.20261107_063120_1fd4fbb9_develop</judo-meta-measure-version>
         <judo-meta-liquibase-version>1.0.2.20261107_063129_fb16c7d2_develop</judo-meta-liquibase-version>
         <judo-meta-keycloak-version>1.0.1.20261107_063402_0746b529_develop</judo-meta-keycloak-version>
-        <judo-runtime-core-version>1.0.6.20261107_065007_fbf7ffc5_develop</judo-runtime-core-version>
+        <judo-runtime-core-version>1.0.6.20261109_064135_bab9a73b_develop</judo-runtime-core-version>
         <judo-dispatcher-api-version>1.0.3.20260311_104219_ef26bd53_develop</judo-dispatcher-api-version>
         <judo-script-codegen-version>1.1.0.20261107_065233_c05a55c7_develop</judo-script-codegen-version>
         <judo-dao-api-version>1.0.4.20260311_102800_7e7131d1_develop</judo-dao-api-version>
