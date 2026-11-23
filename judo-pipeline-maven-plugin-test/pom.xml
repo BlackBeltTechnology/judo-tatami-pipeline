@@ -64,7 +64,10 @@
                     <!-- ZETA: the core plugin classpath is enough -->
                     <execution>
                         <id>execute-northwind-zeta</id>
-                        <phase>compile</phase>
+                        <!-- Not compile: the parent's javadoc:aggregate-jar forks the compile phase over the whole
+                             reactor before judo-pipeline-maven-plugin is built, so a compile binding cannot resolve
+                             a fresh ${project.version} of the plugin (CI). -->
+                        <phase>integration-test</phase>
                         <goals>
                             <goal>execute</goal>
                         </goals>
@@ -123,7 +126,7 @@
                             <!-- ETL: needs the ETL/EVL add-ons, the plugin dependency below -->
                                 <execution>
                                     <id>execute-northwind-etl</id>
-                                    <phase>compile</phase>
+                                    <phase>integration-test</phase>
                                     <goals>
                                         <goal>execute</goal>
                                     </goals>
