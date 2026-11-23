@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>hu.blackbelt.judo.tatami</groupId>
+        <artifactId>judo-tatami-pipeline-parent</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+    <artifactId>judo-pipeline-maven-plugin-test</artifactId>
+    <packaging>jar</packaging>
+
+    <name>JUDO Pipeline Maven Plugin Test</name>
+    <description>
+        Runs judo-pipeline:execute (transformations only, no generators) over the Northwind ESM, once with
+        engine ZETA and once with engine ETL (plugin dependency judo-tatami-workflow-pipeline-etl, type pom, as
+        documented), and verifies that the model files are written to the destination. Not published.
+        See change: yaml-pipeline-adoption-blockers.
+    </description>
+
+    <properties>
+        <maven.compiler.source>21</maven.compiler.source>
+        <maven.compiler.target>21</maven.compiler.target>
+        <maven.install.skip>true</maven.install.skip>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <skipNexusStagingDeployMojo>true</skipNexusStagingDeployMojo>
+    </properties>
+
+    <build>
+        <plugins>
+            <!-- Unpack the Northwind ESM -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.1.2</version>
+                <executions>
+                    <execution>
+                        <id>unpack-northwind-esm-model</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>unpack</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>hu.blackbelt.judo.meta</groupId>
+                                    <artifactId>hu.blackbelt.judo.meta.esm.model.northwind</artifactId>
+                                    <version>${judo-meta-esm-version}</version>
+                                    <outputDirectory>${project.build.directory}/classes/esm</outputDirectory>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-pipeline-maven-plugin</artifactId>
+                <version>${project.version}</version>
+                <executions>
+                    <!-- ZETA: the core plugin classpath is enough -->
+                    <execution>
+                        <id>execute-northwind-zeta</id>
+                        <phase>compile</phase>
+                        <goals>
+                            <goal>execute</goal>
+                        </goals>
+                        <configuration>
+                            <config>${project.basedir}/src/test/pipeline/pipeline-zeta.yaml</config>
+                            <esm>${project.build.directory}/classes/esm/northwind-esm.model</esm>
+                            <destination>${project.build.directory}/generated-resources/model-zeta</destination>
+                            <writeResult>false</writeResult>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- The model files are in the destinations -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-verifier-plugin</artifactId>
+                <version>1.1</version>
+                <configuration>
+                    <failOnError>true</failOnError>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>verify-model-files-zeta</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>verify</goal>
+                        </goals>
+                        <configuration>
+                            <verificationFile>${project.basedir}/src/test/verifier/verification-zeta.xml</verificationFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!--
+            Execution 2: "engine: ETL" with the plugin dependency exactly as the migration guide documents it.
+            NOT in the default build: ETL esm2psm calls Native("...TransformationHelper").normalizeCompoundImplId(...)
+            (judo-tatami-esm2psm-etl id.eol:7), and Epsilon 2.8 resolves the class of a static Native call with
+            ClassLoader.getSystemClassLoader() (EolNativeType.getJavaClass), which cannot see a Maven plugin's class
+            realm: the run fails with "Method 'normalizeCompoundImplId' not found for: Native (...)".
+            Enable with -Petl-engine once that is fixed upstream. See change: yaml-pipeline-adoption-blockers (TP-30).
+        -->
+        <profile>
+            <id>etl-engine</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>hu.blackbelt.judo.tatami</groupId>
+                        <artifactId>judo-pipeline-maven-plugin</artifactId>
+                        <version>${project.version}</version>
+                        <executions>
+                            <!-- ETL: needs the ETL/EVL add-ons, the plugin dependency below -->
+                                <execution>
+                                    <id>execute-northwind-etl</id>
+                                    <phase>compile</phase>
+                                    <goals>
+                                        <goal>execute</goal>
+                                    </goals>
+                                    <configuration>
+                                        <config>${project.basedir}/src/test/pipeline/pipeline-etl.yaml</config>
+                                        <esm>${project.build.directory}/classes/esm/northwind-esm.model</esm>
+                                        <destination>${project.build.directory}/generated-resources/model-etl</destination>
+                                        <writeResult>false</writeResult>
+                                    </configuration>
+                                </execution>
+                        </executions>
+                        <dependencies>
+                            <!-- "engine: ETL" needs every stage's add-on: the aggregate, type pom -->
+                            <dependency>
+                                <groupId>hu.blackbelt.judo.tatami</groupId>
+                                <artifactId>judo-tatami-workflow-pipeline-etl</artifactId>
+                                <version>${project.version}</version>
+                                <type>pom</type>
+                            </dependency>
+                        </dependencies>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-verifier-plugin</artifactId>
+                        <version>1.1</version>
+                        <executions>
+                            <execution>
+                                <id>verify-model-files-etl</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>verify</goal>
+                                </goals>
+                                <configuration>
+                                    <failOnError>true</failOnError>
+                                    <verificationFile>${project.basedir}/src/test/verifier/verification-etl.xml</verificationFile>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

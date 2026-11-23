@@ -45,6 +45,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.net.URI;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -84,8 +85,20 @@ public abstract class AbstractPipelineWorkflow {
     protected final WorkflowMetrics metrics;
 
     protected AbstractPipelineWorkflow(PipelineParameters parameters) {
+        this(parameters, new TransformationContext(null));
+    }
+
+    /**
+     * Creates a workflow that fills the caller's {@link TransformationContext} instead of an own one, so that the
+     * caller (e.g. {@code PipelineFacade}) reads the models the pipeline produced from the context it already holds.
+     *
+     * @param parameters            the pipeline parameters
+     * @param transformationContext the context the workflow loads its models into and the works read from; not null
+     * @throws NullPointerException if {@code transformationContext} is null
+     */
+    protected AbstractPipelineWorkflow(PipelineParameters parameters, TransformationContext transformationContext) {
         this.parameters = parameters;
-        this.transformationContext = new TransformationContext(null);
+        this.transformationContext = Objects.requireNonNull(transformationContext, "transformationContext");
         this.metrics = parameters.getEnableMetrics() ? new DefaultWorkflowMetricsCollector() : null;
     }
 
@@ -94,32 +107,41 @@ public abstract class AbstractPipelineWorkflow {
     // -------------------------------------------------------------------------
 
     protected void loadEsmModel(EsmModel esmModel, URI esmModelSourceURI) {
-        if (esmModel != null) {
-            transformationContext.put(esmModel);
-        } else if (esmModelSourceURI != null) {
+        EsmModel loaded = esmModel;
+        if (loaded == null && esmModelSourceURI != null) {
             try {
-                transformationContext.put(EsmModel.loadEsmModel(
+                loaded = EsmModel.loadEsmModel(
                         EsmModel.LoadArguments.esmLoadArgumentsBuilder()
                                 .inputStream(esmModelSourceURI.toURL().openStream())
-                                .build()));
+                                .build());
             } catch (Exception e) {
                 throw new IllegalStateException("Cannot load ESM model from " + esmModelSourceURI, e);
             }
         }
+        if (loaded != null) {
+            transformationContext.put(loaded);
+            // the context names its files after the root model (<modelName>-esm.model, ...), as WorkflowHelper does
+            loaded.getEsmModelResourceSupport().getStreamOfEsmNamespaceModel().findFirst()
+                    .ifPresent(root -> transformationContext.setModelName(root.getName()));
+        }
     }
 
     protected void loadPsmModel(PsmModel psmModel, URI psmModelSourceURI) {
-        if (psmModel != null) {
-            transformationContext.put(psmModel);
-        } else if (psmModelSourceURI != null) {
+        PsmModel loaded = psmModel;
+        if (loaded == null && psmModelSourceURI != null) {
             try {
-                transformationContext.put(PsmModel.loadPsmModel(
+                loaded = PsmModel.loadPsmModel(
                         PsmModel.LoadArguments.psmLoadArgumentsBuilder()
                                 .inputStream(psmModelSourceURI.toURL().openStream())
-                                .build()));
+                                .build());
             } catch (Exception e) {
                 throw new IllegalStateException("Cannot load PSM model from " + psmModelSourceURI, e);
             }
+        }
+        if (loaded != null) {
+            transformationContext.put(loaded);
+            loaded.getPsmModelResourceSupport().getStreamOfPsmNamespaceModel().findFirst()
+                    .ifPresent(root -> transformationContext.setModelName(root.getName()));
         }
     }
 

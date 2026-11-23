@@ -2,6 +2,8 @@ package hu.blackbelt.judo.pipeline.core;
 
 import hu.blackbelt.judo.pipeline.*;
 import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
+import hu.blackbelt.judo.tatami.core.workflow.work.WorkReport;
+import hu.blackbelt.judo.tatami.core.workflow.work.WorkStatus;
 import hu.blackbelt.judo.tatami.workflow.pipeline.PipelineParameters;
 import lombok.extern.slf4j.Slf4j;
 
@@ -78,22 +80,37 @@ public class PipelineFacade implements PipelineAggregator {
         // 1. Translate config → parameters
         PipelineParameters parameters = ConfigTranslator.toPipelineParameters(config);
 
-        // 2. Create shared transformation context and workflow
+        // 2. Create the shared transformation context; the factory hands it to the workflow
         this.transformationContext = new TransformationContext(null);
-        WorkflowRunner runner = workflowFactory.create(parameters, transformationContext);
 
-        // 3. Run workflow (generators are Work classes inside the workflow)
+        // 3. Run workflow (generators are Work classes inside the workflow). Every failure — an exception of any
+        //    RuntimeException type or a returned FAILED report — ends as a FAILED result, so the caller always
+        //    reaches its save step with the (partial) models in the context.
         List<PipelineError> errors = new ArrayList<>();
         boolean workflowSucceeded;
         try {
-            runner.run();
-            workflowSucceeded = true;
+            WorkflowRunner runner = workflowFactory.create(parameters, transformationContext);
+            WorkReport report = runner.run();
+            if (report != null && report.getStatus() == WorkStatus.FAILED) {
+                Throwable cause = report.getError();
+                if (cause != null) {
+                    log.error("Pipeline workflow reported FAILED: {}", describe(cause), cause);
+                } else {
+                    log.error("Pipeline workflow reported FAILED without an error");
+                }
+                errors.add(transformationError(cause != null ? describe(cause) : "Pipeline workflow reported FAILED"));
+                workflowSucceeded = false;
+            } else {
+                workflowSucceeded = true;
+            }
         } catch (IllegalStateException e) {
             log.error("Pipeline workflow failed: {}", e.getMessage(), e);
-            errors.add(PipelineError.builder()
-                    .category(ErrorCategory.TRANSFORMATION)
-                    .message(e.getMessage())
-                    .build());
+            errors.add(transformationError(e.getMessage()));
+            workflowSucceeded = false;
+        } catch (RuntimeException e) {
+            // outside work execution (model loading, flow assembly): a failing work already arrives as IllegalStateException
+            log.error("Pipeline workflow failed: {}", describe(e), e);
+            errors.add(transformationError(describe(e)));
             workflowSucceeded = false;
         }
 
@@ -105,6 +122,20 @@ public class PipelineFacade implements PipelineAggregator {
                 .generatorResults(Collections.emptyList())
                 .errors(errors)
                 .build();
+    }
+
+    private static PipelineError transformationError(String message) {
+        return PipelineError.builder()
+                .category(ErrorCategory.TRANSFORMATION)
+                .message(message)
+                .build();
+    }
+
+    /** {@code IllegalStateException} (what a failing work becomes) keeps its message; any other type is named. */
+    private static String describe(Throwable error) {
+        return error instanceof IllegalStateException
+                ? error.getMessage()
+                : error.getClass().getName() + ": " + error.getMessage();
     }
 
     @Override

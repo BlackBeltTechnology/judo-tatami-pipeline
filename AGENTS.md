@@ -56,6 +56,7 @@ activated by `skipModules != true` — i.e. active by default, suppressed with
   judo-pipeline-api
   judo-pipeline-core
   judo-pipeline-maven-plugin
+  judo-pipeline-maven-plugin-test
   judo-pipeline-generators
   judo-tatami-workflow-pipeline
   judo-tatami-workflow-pipeline-etl
@@ -70,6 +71,7 @@ activated by `skipModules != true` — i.e. active by default, suppressed with
 | `judo-pipeline-api` | jar | The stable public surface every other module compiles against: the `TransformationEngine` (`ETL` \| `ZETA`) and `PipelineStage` enums, the `PipelineStatus`, `ComparisonMode` (`STRICT` \| `STRUCTURAL` \| `LENIENT`) and `ErrorCategory` vocabularies, the config model (`PipelineConfig`, `StageConfig`, `GeneratorConfig`, `DialectConfig`), the result model (`PipelineResult`, `ExecutionResult`, `ExecutionMetrics`), the `GeneratorAdapter` SPI, the per-language `DiscriminatorContext` variants (`Esm…`, `Psm…`, `Jsl…`, `Ui…`), the `PipelineAggregator` contract with `PipelineAggregatorImpl`, and config processing via `YamlConfigLoader`, `ConfigValidator` and `DiscriminatorEvaluator`. |
 | `judo-pipeline-core` | jar | The bridge from the YAML-driven API to the workflow pipeline: `PipelineFacade` implements `PipelineAggregator`, `ConfigTranslator` maps `PipelineConfig` → `PipelineParameters`, `WorkflowFactory` picks the Zeta or ETL workflow, `WorkflowRunner` executes it. Generators run as Work classes *inside* the workflow, not as a post-pipeline step; the caller reads the resulting models off `getTransformationContext()`. |
 | `judo-pipeline-maven-plugin` | maven-plugin | The build-time entry point — the six Mojos listed above bind the pipeline into a Maven lifecycle and accept `-D` overrides. |
+| `judo-pipeline-maven-plugin-test` | jar | Reactor itest, not published (install/deploy skipped): unpacks the Northwind ESM, runs `judo-pipeline:execute` (transformations only, `validation.enabled: true`, dialects `hsqldb`, `postgresql`) with `engine: ZETA`, and `maven-verifier-plugin` checks the model files in `destination` (`src/test/verifier/verification-zeta.xml`). Profile `etl-engine` (off by default) adds an `engine: ETL` execution with the `judo-tatami-workflow-pipeline-etl` plugin dependency (type `pom`) — blocked by ETL `Native(...)` static calls under a plugin class realm, see `AGENTS.md` of the module. See change: yaml-pipeline-adoption-blockers. |
 | `judo-pipeline-generators` | jar | Generator engine adapters discovered at runtime: `GeneratorEngineAdapter` as the base, `EsmGeneratorAdapter` / `PsmGeneratorAdapter` / `JslGeneratorAdapter` / `UiGeneratorAdapter` per source language, and `TemplateLoader` for template discovery. |
 | `judo-tatami-workflow-pipeline` | bundle (OSGi) | The workflow implementation the facade drives, kept for backward compatibility (artifactId `judo-tatami-workflow-pipeline`, Bundle-SymbolicName `hu.blackbelt.judo.tatami.judo-tatami-workflow-pipeline`; was `judo-tatami-workflow` = same GAV/BSN as `judo-tatami`'s module, installs overwrote each other — renamed, see change: split-etl-artifacts. Superset fork: same 11 `hu.blackbelt.judo.tatami.workflow` classes + `pipeline` package — never put both jars on one classpath; no Epsilon engine — ETL add-ons come via the `-etl` aggregate): `AbstractPipelineWorkflow` with `EpsilonPipelineWorkflow` / `ZetaPipelineWorkflow`, the `DefaultWorkflow` family (`EsmDefaultWorkflow`, `PsmDefaultWorkflow`), the per-engine `EtlTransformationAdapter` / `ZetaTransformationAdapter` / `JavaTransformationAdapter`, and `WorkflowMetrics` with `DefaultWorkflowMetricsCollector`. |
 | `judo-tatami-workflow-pipeline-etl` | pom | Aggregate of the 11 optional `-etl` (Epsilon ETL/EVL) add-ons. One `<type>pom</type>` dependency makes `EpsilonPipelineWorkflow` / `engine: ETL` / DUAL runnable; core carries no Epsilon engine, else `EtlEngineMissingException`. Test-scope dep of `judo-pipeline-testing`; plugin dependency for `engine: ETL`. |
@@ -80,7 +82,9 @@ activated by `skipModules != true` — i.e. active by default, suppressed with
 
 Two legacy directories exist on disk but are **not** in the reactor and are not
 built: `judo-tatami-workflow-pipeline-maven-plugin` (superseded by
-`judo-pipeline-maven-plugin`) and its `-test` companion.
+`judo-pipeline-maven-plugin`) and its `-test` companion
+`judo-tatami-workflow-pipeline-maven-plugin-test` (superseded by the reactor
+module `judo-pipeline-maven-plugin-test`).
 
 `docs/` holds the architecture and guides, `openspec/` holds change management,
 and `run-comparison.sh` at the repository root is the comparison helper.
@@ -246,7 +250,7 @@ mvn clean test
 
 | Profile | Purpose |
 |---|---|
-| `modules` | Active unless `-DskipModules=true`. Supplies the ten-module reactor listed above. |
+| `modules` | Active unless `-DskipModules=true`. Supplies the eleven-module reactor listed above. |
 | `generate-checksum` | Checksum generation for the built artifacts. |
 | `sign-artifacts` | GPG artifact signing via sign-maven-plugin. |
 | `release-dummy` | Deploy to local `/tmp/` filesystem (testing). |

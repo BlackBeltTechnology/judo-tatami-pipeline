@@ -1318,6 +1318,7 @@
                 <module>judo-pipeline-api</module>
                 <module>judo-pipeline-core</module>
                 <module>judo-pipeline-maven-plugin</module>
+                <module>judo-pipeline-maven-plugin-test</module>
                 <module>judo-pipeline-generators</module>
                 <module>judo-tatami-workflow-pipeline</module>
                 <module>judo-tatami-workflow-pipeline-etl</module>
