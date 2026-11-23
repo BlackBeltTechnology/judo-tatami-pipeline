@@ -39,3 +39,7 @@ resolve from the plugin classpath.
 - `writeResult` JSON is hand-escaped via a private `esc(String)`; the goal carries
   no JSON library, matching `AggregateMojo`'s hand-rolled reader.
 - Turning off `writeResult` silently disables reactor aggregation downstream.
+
+## Workflow factory (yaml-pipeline-adoption-blockers D2)
+
+Step 6 is `PipelineWorkflowFactories.forEngine(engineToUse, esmModel)`. The facade passes its context into the workflow, so `facade.getTransformationContext()` holds the models and the save step (step 9) writes them; before, the lambda ignored the context and the save wrote nothing useful. A resolver registration (pipeline-generator-context-wiring 8.2) wraps this factory. Proof: `judo-pipeline-maven-plugin-test` (TP-26). See change: yaml-pipeline-adoption-blockers.

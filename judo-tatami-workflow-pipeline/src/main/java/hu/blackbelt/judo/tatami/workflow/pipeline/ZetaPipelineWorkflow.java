@@ -24,6 +24,7 @@ import hu.blackbelt.judo.meta.esm.runtime.EsmModel;
 import hu.blackbelt.judo.tatami.asm.validation.AsmValidationZetaWork;
 import hu.blackbelt.judo.tatami.core.TransformationMode;
 import hu.blackbelt.judo.tatami.core.workflow.work.DefaultWorkReport;
+import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
 import hu.blackbelt.judo.tatami.core.workflow.work.Work;
 import hu.blackbelt.judo.tatami.core.workflow.work.WorkReport;
 import hu.blackbelt.judo.tatami.core.workflow.work.WorkStatus;
@@ -58,6 +59,17 @@ public class ZetaPipelineWorkflow extends AbstractPipelineWorkflow {
 
     public ZetaPipelineWorkflow(PipelineParameters parameters, EsmModel esmModel) {
         super(parameters);
+        loadEsmModel(esmModel, null);
+    }
+
+    /**
+     * Creates the workflow over the caller's context: the ESM model, and everything the pipeline produces, is put
+     * into {@code transformationContext}.
+     *
+     * @throws NullPointerException if {@code transformationContext} is null
+     */
+    public ZetaPipelineWorkflow(PipelineParameters parameters, EsmModel esmModel, TransformationContext transformationContext) {
+        super(parameters, transformationContext);
         loadEsmModel(esmModel, null);
     }
 

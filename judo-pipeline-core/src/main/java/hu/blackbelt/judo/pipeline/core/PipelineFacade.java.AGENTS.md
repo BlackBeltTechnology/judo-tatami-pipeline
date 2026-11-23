@@ -36,3 +36,8 @@ after a failed run.
 - `executeStage(String)` → `UnsupportedOperationException`; use the workflow directly.
 - `setEngine(TransformationEngine)` → `UnsupportedOperationException`; engine is a
   config-time choice, not a runtime switch as on `PipelineAggregatorImpl`.
+
+## Failure handling (yaml-pipeline-adoption-blockers D4)
+
+- `workflowFactory.create` and `runner.run()` run in one try: `IllegalStateException` → message as is; any other `RuntimeException` → `<class name>: <message>` + ERROR stack; a returned `WorkReport` with status FAILED → error from `report.getError()` (`IllegalStateException` keeps its message), "Pipeline workflow reported FAILED" when none. All → `PipelineStatus.FAILED` with one `TRANSFORMATION` `PipelineError`. `Error` still propagates. The facade's `TransformationContext` is kept for the caller's save.
+- Compatible with pipeline-generator-context-wiring 3.1 (workflow returns FAILED instead of throwing): both paths end FAILED. Tests: `PipelineFacadeTest` TP-20/21. See change: yaml-pipeline-adoption-blockers.
