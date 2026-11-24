@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- judo-pipeline:execute wrote the model files of the Northwind model, under its model name (no "null-" prefix),
+     for engine ETL (profile etl-engine: add-on aggregate as plugin dependency). -->
+<verifications xmlns="http://maven.apache.org/verifications/1.0.0"
+               xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+               xsi:schemaLocation="http://maven.apache.org/verifications/1.0.0 http://maven.apache.org/xsd/verifications-1.0.0.xsd">
+    <files>
+        <file>
+            <location>target/generated-resources/model-etl/northwind-esm.model</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-resources/model-etl/northwind-psm.model</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-resources/model-etl/northwind-asm.model</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-resources/model-etl/northwind-rdbms_hsqldb.model</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-resources/model-etl/northwind-rdbms_postgresql.model</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-resources/model-etl/northwind-liquibase_hsqldb.changelog.xml</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-resources/model-etl/northwind-liquibase_postgresql.changelog.xml</location>
+            <exists>true</exists>
+        </file>
+    </files>
+</verifications>

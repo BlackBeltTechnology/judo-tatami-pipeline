@@ -25,12 +25,11 @@ import hu.blackbelt.judo.meta.esm.runtime.EsmModel;
 import hu.blackbelt.judo.pipeline.*;
 import hu.blackbelt.judo.pipeline.core.ConfigTranslator;
 import hu.blackbelt.judo.pipeline.core.PipelineFacade;
+import hu.blackbelt.judo.pipeline.core.PipelineWorkflowFactories;
 import hu.blackbelt.judo.pipeline.core.WorkflowFactory;
 import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
 import hu.blackbelt.judo.tatami.workflow.DefaultWorkflowSave;
-import hu.blackbelt.judo.tatami.workflow.pipeline.EpsilonPipelineWorkflow;
 import hu.blackbelt.judo.tatami.workflow.pipeline.PipelineParameters;
-import hu.blackbelt.judo.tatami.workflow.pipeline.ZetaPipelineWorkflow;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -57,7 +56,7 @@ import java.util.*;
  * Executes the full JUDO transformation pipeline using pipeline.yaml configuration.
  * <p>
  * Delegates to {@link PipelineFacade} which runs the workflow pipeline
- * ({@link ZetaPipelineWorkflow} or {@link EpsilonPipelineWorkflow}).
+ * (built by {@link PipelineWorkflowFactories#forEngine}: Zeta or Epsilon workflow over the facade's context).
  * Generators run as Work classes inside the workflow, parallel with transformations.
  * After execution, saves all transformed models to the destination directory.
  */
@@ -156,17 +155,8 @@ public class PipelineMojo extends AbstractMojo {
         TransformationEngine engineToUse = pipelineConfig.getEngine() != null
                 ? pipelineConfig.getEngine() : TransformationEngine.ZETA;
 
-        // 6. Create workflow factory
-        WorkflowFactory factory = (params, context) -> {
-            // Load ESM model into context (workflow constructors do this)
-            if (engineToUse == TransformationEngine.ETL) {
-                var workflow = new EpsilonPipelineWorkflow(params, esmModel);
-                return workflow::startPipeline;
-            } else {
-                var workflow = new ZetaPipelineWorkflow(params, esmModel);
-                return workflow::startPipeline;
-            }
-        };
+        // 6. Create workflow factory: the workflow fills the facade's context, so the models are saved from it
+        WorkflowFactory factory = PipelineWorkflowFactories.forEngine(engineToUse, esmModel);
 
         // 7. Execute via facade
         PipelineFacade facade = PipelineFacade.withEsm(pipelineConfig, factory);

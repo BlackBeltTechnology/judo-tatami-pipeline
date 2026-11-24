@@ -25,3 +25,7 @@ handling only.
 
 `@BeforeEach` builds `defaultConfig`: `ZETA`, `parallel=false`, single enabled
 `ESM2PSM` stage. Tests that need another shape build their own.
+
+## Failure handling tests (yaml-pipeline-adoption-blockers)
+
+`saveOnFailureWritesEsm` (TP-20), `runtimeExceptionBecomesFailed` + `failedReportBecomesFailed` (TP-21), `reportStatusDecidesTheResult`. Uses `NorthwindEsmModel.fullDemo()` and `DefaultWorkflowSave`. See change: yaml-pipeline-adoption-blockers.

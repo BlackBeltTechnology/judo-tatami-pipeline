@@ -1,0 +1,25 @@
+# Transformations only (no generators), validation on, dialects hsqldb and postgresql.
+engine: ETL
+parallel: false
+
+stages:
+  esm2psm:
+    enabled: true
+  psm2asm:
+    enabled: true
+  psm2measure:
+    enabled: true
+  asm2expression:
+    enabled: true
+  asm2rdbms:
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true
+      - name: postgresql
+        enabled: true
+  rdbms2liquibase:
+    enabled: true
+
+validation:
+  enabled: true

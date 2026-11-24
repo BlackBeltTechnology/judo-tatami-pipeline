@@ -1,8 +1,8 @@
 ## 1. Module Setup
 
-- [ ] 1.1 Create `judo-pipeline-maven-plugin-test/pom.xml` with parent `judo-tatami-pipeline-parent`
-- [ ] 1.2 Add module to parent POM under `integration-test` profile
-- [ ] 1.3 Configure `maven-dependency-plugin` to unpack Northwind ESM model to `target/classes/esm/`
+- [x] 1.1 ~~Create `judo-pipeline-maven-plugin-test/pom.xml`~~ — exists: created by yaml-pipeline-adoption-blockers (D3, transformations-only: Zeta execution, `etl-engine` profile). This change extends it with the generator part
+- [ ] 1.2 Gate the generator executions behind an `integration-test` profile in the existing module (the module itself is in the default `modules` profile, its transformations-only run is fast)
+- [x] 1.3 Configure `maven-dependency-plugin` to unpack Northwind ESM model to `target/classes/esm/` — done by yaml-pipeline-adoption-blockers (D3)
 
 ## 2. Pipeline Plugin Configuration
 
@@ -19,7 +19,7 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Create `src/test/verifier/verification.xml` for `maven-verifier-plugin` — check model files exist
+- [x] 4.1 `maven-verifier-plugin` checks that model files exist — done by yaml-pipeline-adoption-blockers (`src/test/verifier/verification-zeta.xml`); the generator checks 4.2-4.4 extend it
 - [ ] 4.2 Add verification for `target/generated-sources/sdk/` directory
 - [ ] 4.3 Add verification for `target/generated-sources/rest/` directory
 - [ ] 4.4 Add verification for `target/generated-project/` directory
