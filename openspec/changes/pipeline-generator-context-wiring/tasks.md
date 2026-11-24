@@ -17,8 +17,8 @@
 
 ## 3. Pipeline Failure Handling
 
-- [ ] 3.1 Change `AbstractPipelineWorkflow.startPipeline()` — return `WorkReport` with `FAILED` status instead of throwing `IllegalStateException`, so caller can save partial models before failing
-- [ ] 3.2 Update `PipelineFacade.execute()` — check `WorkReport.getStatus()`, build `PipelineResult` with `FAILED` status, expose `TransformationContext` for saving
+- [ ] 3.1 Change `AbstractPipelineWorkflow.startPipeline()` — return `WorkReport` with `FAILED` status instead of throwing `IllegalStateException` (the facade already handles both: a thrown exception and a returned FAILED report end as FAILED with the context kept, see change: yaml-pipeline-adoption-blockers D4/D9)
+- [x] 3.2 Update `PipelineFacade.execute()` — check `WorkReport.getStatus()`, build `PipelineResult` with `FAILED` status, expose `TransformationContext` for saving
 
 ## 4. Enable Zeta Traces
 
@@ -27,9 +27,9 @@
 
 ## 5. Fix PSM Validation Phase
 
-- [ ] 5.1 Move PSM validation from Phase 1 to Phase 3 (after esm2psm) in `AbstractPipelineWorkflow.startPipeline()` parallel layout
-- [ ] 5.2 Update sequential layout to match: ESM validation → esm2psm/esm2ui → PSM validation → psm2asm/psm2measure → ...
-- [ ] 5.3 Write test verifying PSM validation runs after esm2psm (ordering test)
+- [x] 5.1 Move PSM validation from Phase 1 to Phase 3 (after esm2psm) in `AbstractPipelineWorkflow.startPipeline()` parallel layout
+- [x] 5.2 Update sequential layout to match: ESM validation → esm2psm/esm2ui → PSM validation → psm2asm/psm2measure → ...
+- [x] 5.3 Write test verifying PSM validation runs after esm2psm (ordering test) — done by TP-24 (`PipelineWorkflowFactoriesTest`, yaml-pipeline-adoption-blockers)
 
 ## 6. Generator Phase Scheduling
 
@@ -52,5 +52,5 @@
 ## 8. URI Resolver in TransformationContext
 
 - [ ] 8.1 Define a URI resolver function type — `Function<String, URI>` for resolving `mvn:` URIs to local file URIs
-- [ ] 8.2 `PipelineMojo` registers the resolver function in `TransformationContext` before workflow starts (uses `MavenArtifactResolver` from Change 1)
+- [ ] 8.2 `PipelineMojo` registers the resolver function in `TransformationContext` before workflow starts (uses `MavenArtifactResolver` from Change 1) — by wrapping `PipelineWorkflowFactories.forEngine(…)` in a `WorkflowFactory` that puts the resolver into the `context` it receives in `create(params, context)` and then delegates (no facade API change; proven by TP-18, yaml-pipeline-adoption-blockers D9)
 - [ ] 8.3 `GeneratorWork` reads the resolver from context for `mvn:` URI resolution

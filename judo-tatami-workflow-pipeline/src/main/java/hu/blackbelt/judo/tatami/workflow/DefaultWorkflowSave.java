@@ -81,6 +81,11 @@ public class DefaultWorkflowSave {
             throw new IllegalArgumentException("Destination is not a directory!");
         }
 
+        if (transformationContext.getByClass(EsmModel.class).isEmpty()) {
+            log.warn("Saving models: no ESM model in transformation context (the pipeline did not load one into it); "
+                    + "the model files are named '{}-*'", transformationContext.getModelName());
+        }
+
         transformationContext.getByClass(EsmModel.class).ifPresent(executeWrapper(catchError, (m) ->
                 m.saveEsmModel(esmSaveArgumentsBuilder()
                         .validateModel(VALIDATE_MODELS_ON_SAVE)

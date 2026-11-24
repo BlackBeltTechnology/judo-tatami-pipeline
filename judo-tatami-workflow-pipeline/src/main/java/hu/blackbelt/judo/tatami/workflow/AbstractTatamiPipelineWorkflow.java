@@ -128,7 +128,9 @@ public abstract class AbstractTatamiPipelineWorkflow {
                 Optional.of(workflowHelper.createEsmValidateWork()) :
                 Optional.empty();
 
-        Optional<Work> validatePsmWork = parameters.getValidateModels() && verifier.verifyClassPresent(PsmModel.class) ?
+        // Not conditioned on a PSM present now: for ESM input the PSM is produced by esm2psm, so the work is created
+        // always and no-ops at run time (createPsmValidateWork) when there is no PSM.
+        Optional<Work> validatePsmWork = parameters.getValidateModels() ?
                 Optional.of(workflowHelper.createPsmValidateWork()) :
                 Optional.empty();
 
@@ -189,12 +191,17 @@ public abstract class AbstractTatamiPipelineWorkflow {
                             Optional.of(
                                     aNewParallelFlow()
                                             .named("Parallel Validations")
-                                            .execute(Stream.of(validateEsmWork, validatePsmWork))
+                                            .execute(Stream.of(validateEsmWork))
                                             .build()),
                             Optional.of(
                                     aNewParallelFlow()
                                             .named("Parallel ESM Transformations")
                                             .execute(Stream.of(createPsmWork))
+                                            .build()),
+                            Optional.of(
+                                    aNewParallelFlow()
+                                            .named("PSM Validations")
+                                            .execute(Stream.of(validatePsmWork))
                                             .build()),
                             Optional.of(
                                     aNewParallelFlow()
@@ -226,7 +233,7 @@ public abstract class AbstractTatamiPipelineWorkflow {
                     .named("Run all transformations sequentially")
                     .execute(
                             Stream.concat(
-                                    Stream.of(validateEsmWork, validatePsmWork, createPsmWork,
+                                    Stream.of(validateEsmWork, createPsmWork, validatePsmWork,
                                             createAsmWork, createMeasure,
                                             createExpressionWork, createKeycloakWork, createScriptWork, createOperationWork),
                                     Stream.concat(

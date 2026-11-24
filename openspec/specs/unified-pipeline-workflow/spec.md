@@ -1,4 +1,9 @@
-## ADDED Requirements
+# unified-pipeline-workflow Specification
+
+## Purpose
+The YAML-driven pipeline workflows (`ZetaPipelineWorkflow`, `EpsilonPipelineWorkflow` over `AbstractPipelineWorkflow`): stage orchestration, validation order, and the transformation context they fill.
+
+## Requirements
 
 ### Requirement: Two separate pipeline workflows for Epsilon and Zeta
 
@@ -97,3 +102,36 @@ The root pom.xml `artifactId` SHALL be `judo-tatami-pipeline-parent` to avoid co
 #### Scenario: No artifactId collision
 - **WHEN** both judo-tatami and judo-tatami-pipeline are in the local Maven repository
 - **THEN** their artifactIds SHALL be distinct (`judo-tatami-parent` vs `judo-tatami-pipeline-parent`)
+
+### Requirement: Workflows can run over the caller's transformation context
+`ZetaPipelineWorkflow` and `EpsilonPipelineWorkflow` SHALL offer a constructor `(PipelineParameters, EsmModel, TransformationContext)` that loads the ESM model into, and runs the works on, the given context. A `null` context SHALL be rejected with `NullPointerException`. The constructors without a context SHALL keep creating a private context.
+
+#### Scenario: Context-injecting construction
+- **WHEN** a caller uses `new ZetaPipelineWorkflow(parameters, esmModel, context)` and runs `startPipeline()`
+- **THEN** `context` holds the ESM, PSM and ASM models the pipeline produced
+
+#### Scenario: Null context
+- **WHEN** a caller passes `null` as the context
+- **THEN** construction fails with `NullPointerException`
+
+#### Scenario: Direct construction
+- **WHEN** a caller uses `new ZetaPipelineWorkflow(parameters, esmModel)` and runs `startPipeline()`
+- **THEN** `getTransformationContext()` on that workflow holds the produced models
+
+### Requirement: The workflow names its context
+`AbstractPipelineWorkflow` SHALL set the context model name to the name of the ESM (or PSM) root model it loads, so saved files are named `<modelName>-<suffix>` for every caller.
+
+#### Scenario: Facade run without the mojo
+- **WHEN** `PipelineFacade.execute()` runs the production workflow factory on an ESM model
+- **THEN** `getTransformationContext().getModelName()` equals the ESM model name
+
+### Requirement: PSM is validated after it is produced
+When validation is enabled, the pipeline workflow and the forked legacy workflow (`AbstractTatamiPipelineWorkflow`) SHALL validate the PSM after esm2psm and before psm2asm, in sequential and in parallel mode; in parallel mode a "PSM Validations" phase runs after the ESM transformations. No PSM validation runs when validation is disabled.
+
+#### Scenario: YAML pipeline, ESM input
+- **WHEN** the YAML pipeline runs on an ESM model with `validation.enabled: true`
+- **THEN** PSM validation runs once, after esm2psm and before psm2asm
+
+#### Scenario: Forked legacy workflow, ESM input
+- **WHEN** the forked legacy `EsmDefaultWorkflow` runs on an ESM model with `validateModels=true`
+- **THEN** PSM validation runs once, after esm2psm and before psm2asm

@@ -11,3 +11,7 @@ Lives in core module `judo-tatami-workflow-pipeline` (artifactId `judo-tatami-wo
 - Covered by `EpsilonPipelineEtlValidationTest` (judo-pipeline-testing): each EVL engine called exactly once.
 
 See change: split-etl-artifacts.
+
+## Context injection
+
+`EpsilonPipelineWorkflow(PipelineParameters, EsmModel, TransformationContext)`: runs over the caller's context (null → `NullPointerException`); the two-argument ctor keeps a private context. Test: `ContextInjectionParityTest` (TP-19). See change: yaml-pipeline-adoption-blockers.

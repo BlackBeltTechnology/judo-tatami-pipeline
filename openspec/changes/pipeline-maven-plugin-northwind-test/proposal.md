@@ -6,7 +6,7 @@ The test exercises: ESM model in → all transformation stages → all model art
 
 ## What Changes
 
-- **Create `judo-pipeline-maven-plugin-test` module** — exercises the full pipeline using Northwind ESM model.
+- **Extend the `judo-pipeline-maven-plugin-test` module** — it already exists with the transformations-only subset (Northwind ESM unpacked, `judo-pipeline:execute` with `engine: ZETA`, `maven-verifier-plugin` checks the model files; created by change yaml-pipeline-adoption-blockers, D3). This change narrows to the generator part: generators (SDK, REST, fullstack project template) run in the same `execute` invocation, gated behind the `integration-test` profile.
 - **`pipeline.yaml`** — all ESM-path stages enabled, PSM generators (SDK, REST) and ESM fullstack project template generator defined dynamically with `engine`, `after`, `uris`, `templateParameters`.
 - **Run via `judo-pipeline-maven-plugin:execute`** — new plugin goal, not legacy.
 - **Verify output** — model files exist, generated source directories exist.
