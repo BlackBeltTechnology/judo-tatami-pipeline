@@ -133,6 +133,15 @@ If the existing plugins were configured with parameters, map them to pipeline.ya
 | `dialects` | `stages[].dialects[]` |
 | `skip` | `pipeline.skip=true` or `stages[].enabled=false` |
 | `failOnError` | `pipeline.failOnError` parameter |
+| `-DmodelVersion` / `<modelVersion>` (`judo-tatami-workflow-maven-plugin`) | `-Dpipeline.modelVersion` / `<modelVersion>`, or `modelVersion:` in `pipeline.yaml` |
+
+> **`-DmodelVersion` is not read by `judo-pipeline:execute`.** The legacy server plugin reads `-DmodelVersion`; the
+> pipeline plugin reads `-Dpipeline.modelVersion`. A build that still passes `-DmodelVersion` silently gets
+> `project.version` instead of the intended version. Rename the property when you switch. The order is
+> `-Dpipeline.modelVersion`, then `modelVersion` in `pipeline.yaml`, then `project.version`.
+
+The UI model files (`<modelName>-ui.model`, `<modelName>-ui.json`) written by
+`judo-tatami-client-workflow-maven-plugin` are written by `pipeline:execute` too, when the `esm2ui` stage is enabled.
 
 ---
 

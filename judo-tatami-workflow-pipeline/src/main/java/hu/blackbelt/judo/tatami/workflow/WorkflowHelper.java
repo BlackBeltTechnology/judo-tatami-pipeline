@@ -61,8 +61,6 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
 
 import java.io.InputStream;
 import java.net.URI;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -630,15 +628,7 @@ public class WorkflowHelper {
     }
 
     public String normalizeVersion(String version) {
-        String calculatedModelVersion = version;
-        // All snapshot replaced to timestamped version
-        if (calculatedModelVersion == null || calculatedModelVersion.trim().equals("")) {
-            calculatedModelVersion = "1.0.0." + new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date()) + "_SNAPSHOT";
-        } else if (calculatedModelVersion.endsWith("-SNAPSHOT")) {
-            calculatedModelVersion = calculatedModelVersion.replace("-SNAPSHOT", "." +
-                    new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date()) + "_SNAPSHOT");
-        }
-        return calculatedModelVersion;
+        return ModelVersions.normalize(version);
     }
 
 }

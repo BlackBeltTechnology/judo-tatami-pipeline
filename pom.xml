@@ -824,6 +824,11 @@
                 <artifactId>judo-tatami-esm2ui</artifactId>
                 <version>${judo-tatami-client-version}</version>
             </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-client-workflow</artifactId>
+                <version>${judo-tatami-client-version}</version>
+            </dependency>
 
             <!-- Pipeline Aggregator Dependencies -->
             <dependency>

@@ -40,6 +40,8 @@ import hu.blackbelt.judo.tatami.psm2measure.Psm2MeasureWork;
 import hu.blackbelt.judo.tatami.rdbms2liquibase.Rdbms2LiquibaseWork;
 import hu.blackbelt.judo.tatami.script2operation.Script2OperationWork;
 import hu.blackbelt.judo.tatami.workflow.DefaultWorkflowMetricsCollector;
+import hu.blackbelt.judo.tatami.workflow.ModelVersions;
+import hu.blackbelt.judo.tatami.workflow.WorkflowHelper;
 import hu.blackbelt.judo.tatami.workflow.WorkflowMetrics;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -122,7 +124,14 @@ public abstract class AbstractPipelineWorkflow {
             transformationContext.put(loaded);
             // the context names its files after the root model (<modelName>-esm.model, ...), as WorkflowHelper does
             loaded.getEsmModelResourceSupport().getStreamOfEsmNamespaceModel().findFirst()
-                    .ifPresent(root -> transformationContext.setModelName(root.getName()));
+                    .ifPresent(root -> {
+                        transformationContext.setModelName(root.getName());
+                        // Placeholder -> concrete version: the only normalize call of a run, so every output carries one
+                        // identical (timestamped) version. A concrete or null root version is kept as is.
+                        if (WorkflowHelper.MODEL_VERSION_PLACEHOLDER.equals(root.getVersion())) {
+                            root.setVersion(ModelVersions.normalize(parameters.getModelVersion()));
+                        }
+                    });
         }
     }
 
