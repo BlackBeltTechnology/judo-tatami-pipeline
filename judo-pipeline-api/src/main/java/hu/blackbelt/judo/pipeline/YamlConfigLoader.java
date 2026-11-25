@@ -242,6 +242,9 @@ public class YamlConfigLoader {
         Boolean parallel = getBoolean(data, "parallel", true);
         builder.parallel(parallel);
 
+        // Parse model version (optional; raw, ${...} already expanded; normalized later by the workflow)
+        builder.modelVersion(getString(data, "modelVersion", null));
+
         // Parse stages
         Map<String, Object> stagesData = getMap(data, "stages");
         if (stagesData != null) {

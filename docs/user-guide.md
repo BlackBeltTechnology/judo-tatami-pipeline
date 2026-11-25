@@ -121,6 +121,7 @@ Built-in generator templates: `psm-sdk-core`, `psm-jaxrs`, `psm-restassured`.
 | `config`  | `pipeline.config` | `pipeline.yaml` | Path to config file |
 | `engine`  | `pipeline.engine` | from config | Override engine |
 | `parallel`| `pipeline.parallel` | from config | Override parallelism |
+| `modelVersion` | `pipeline.modelVersion` | YAML `modelVersion`, then `project.version` | Model version written into the models |
 | `skip`    | `pipeline.skip` | `false` | Skip all pipeline goals |
 | `failOnError` | `pipeline.failOnError` | `true` | Fail build on errors |
 | `writeResult` | `pipeline.writeResult` | `true` | Write per-module result JSON |
@@ -151,6 +152,7 @@ The `pipeline.yaml` file controls all aspects of the pipeline run.
 | `generators` | list | `[]` | Generator configurations |
 | `validation` | object | disabled | Validation settings |
 | `metrics` | object | disabled | Metrics output settings |
+| `modelVersion` | string | `project.version` (Maven) | Version that replaces the ESM version placeholder |
 
 ### Stage Configuration
 
@@ -193,6 +195,21 @@ metrics:
 ```bash
 mvn pipeline:execute
 ```
+
+### Saved model files
+
+`pipeline:execute` saves the models of the run into `destination` (default
+`${project.build.directory}/generated-resources/model`), named `<modelName>-<kind>`: `-esm.model`, `-psm.model`,
+`-asm.model`, `-measure.model`, `-expression.model`, `-rdbms_<dialect>.model`,
+`-liquibase_<dialect>.changelog.xml`, the transformation traces and so on. When the `esm2ui` stage is enabled the
+saved files also include the UI model, in the same names and formats as the legacy
+`judo-tatami-client-workflow-maven-plugin`:
+
+- `<modelName>-ui.model` — the UI model (XMI)
+- `<modelName>-ui.json` — the UI applications (JSON)
+
+If saving the UI model or its JSON export fails, a `WARN` log line names the file and the exception; the other
+models are still saved.
 
 ### Single stage
 

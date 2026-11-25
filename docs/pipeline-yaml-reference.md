@@ -9,6 +9,7 @@ This document is the authoritative reference for all fields in `pipeline.yaml`.
 ```yaml
 engine: ZETA            # required
 parallel: false         # optional, default: false
+modelVersion: ${project.version}   # optional, see "modelVersion"
 
 stages:                 # optional — all stages enabled by default
   - name: <stage-name>
@@ -70,6 +71,38 @@ parallel: true
 ```
 
 CLI override: `-Dpipeline.parallel=true`
+
+---
+
+## `modelVersion`
+
+Optional. The version that replaces the `$MODEL_VERSION_PLACEHOLDER$` version of the root ESM model. It is
+written into the ESM, ASM and RDBMS models and into the Liquibase changeset contexts (`full and <version>`). Quote
+the value if YAML could read it as a number (`modelVersion: "1.0"`). `${...}` property substitution applies.
+
+The configured value is normalized once per run, when the placeholder is replaced (the rule of the legacy
+`judo-tatami-workflow-maven-plugin`):
+
+| Configured value | Model version |
+|------------------|---------------|
+| `1.2.3` | `1.2.3` |
+| `1.0.0-SNAPSHOT` | `1.0.0.<yyyyMMdd_HHmmss>_SNAPSHOT` |
+| blank or not set | `1.0.0.<yyyyMMdd_HHmmss>_SNAPSHOT` |
+
+All outputs of one run carry the same string. A root ESM model that already has a concrete version (not the
+placeholder) keeps it, whatever is configured. The Maven plugin logs the version the run used:
+`ESM model version: <version>`.
+
+### Model version priority
+
+With the Maven plugin the version is taken from the first source that is not blank:
+
+1. `-Dpipeline.modelVersion` / `<modelVersion>` in the plugin configuration
+2. `modelVersion` in `pipeline.yaml`
+3. `project.version`
+
+Java API users (`PipelineFacade`, `PipelineConfig`) set `modelVersion` in the YAML or on the `PipelineConfig`
+builder; with nothing set they get `1.0.0.<yyyyMMdd_HHmmss>_SNAPSHOT`.
 
 ---
 
@@ -231,6 +264,9 @@ When using the Maven plugin, configuration is resolved with this priority (highe
 2. `pipeline.yaml` values
 3. Plugin `<configuration>` in `pom.xml`
 4. Built-in defaults
+
+`modelVersion` is the exception: the plugin parameter (`-Dpipeline.modelVersion` or `<modelVersion>`) wins over
+`pipeline.yaml`, which wins over `project.version` (see [`modelVersion`](#modelversion)).
 
 ---
 

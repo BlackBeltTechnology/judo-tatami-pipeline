@@ -32,8 +32,10 @@ import hu.blackbelt.judo.meta.measure.runtime.MeasureModel;
 import hu.blackbelt.judo.meta.psm.runtime.PsmModel;
 import hu.blackbelt.judo.meta.query.runtime.QueryModel;
 import hu.blackbelt.judo.meta.script.runtime.ScriptModel;
+import hu.blackbelt.judo.meta.ui.runtime.UiModel;
 import hu.blackbelt.judo.tatami.asm2keycloak.Asm2KeycloakTransformationTrace;
 import hu.blackbelt.judo.tatami.asm2query.QueryModelPersistence;
+import hu.blackbelt.judo.tatami.client.workflow.DefaultClientWorkflowSave;
 import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
 import hu.blackbelt.judo.tatami.esm2psm.Esm2PsmTransformationTrace;
 import hu.blackbelt.judo.tatami.psm2asm.Psm2AsmTransformationTrace;
@@ -90,6 +92,8 @@ public class DefaultWorkflowSave {
                 m.saveEsmModel(esmSaveArgumentsBuilder()
                         .validateModel(VALIDATE_MODELS_ON_SAVE)
                         .file(deleteFileIfExists(new File(dest, transformationContext.getModelName() + "-esm.model"))))));
+
+        saveUiModel(transformationContext, dest);
 
         transformationContext.getByClass(PsmModel.class).ifPresent(executeWrapper(catchError, (m) ->
                 m.savePsmModel(psmSaveArgumentsBuilder()
@@ -216,6 +220,23 @@ public class DefaultWorkflowSave {
                 throw e;
             }
         }).accept(queryModel.get());
+    }
+
+    /**
+     * Saves {@code <name>-ui.model} and {@code <name>-ui.json} when the context holds a UI model. A failure is
+     * logged as WARN (naming the files and the exception) and never propagated, so it cannot prevent the other
+     * models from being saved, whatever the {@code catchError} mode of the caller.
+     */
+    private static void saveUiModel(TransformationContext transformationContext, File dest) {
+        if (transformationContext.getByClass(UiModel.class).isEmpty()) {
+            return;
+        }
+        final String name = transformationContext.getModelName();
+        try {
+            DefaultClientWorkflowSave.saveUiModel(false, transformationContext, dest);
+        } catch (Exception e) {
+            log.warn("UI model save failed ({}-ui.model, {}-ui.json in {}): {}", name, name, dest, e.toString(), e);
+        }
     }
 
     private static String digest(File file) throws IOException {

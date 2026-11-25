@@ -19,6 +19,7 @@ public class PipelineConfig {
     private final ValidationConfig validation;
     private final MetricsConfig metrics;
     private final Map<String, String> properties;
+    private final String modelVersion;
 
     private PipelineConfig(Builder builder) {
         this.engine = builder.engine;
@@ -28,6 +29,7 @@ public class PipelineConfig {
         this.validation = builder.validation;
         this.metrics = builder.metrics;
         this.properties = builder.properties != null ? Collections.unmodifiableMap(builder.properties) : Collections.emptyMap();
+        this.modelVersion = builder.modelVersion;
     }
 
     /**
@@ -109,6 +111,15 @@ public class PipelineConfig {
     }
 
     /**
+     * Gets the configured model version (raw, not normalized).
+     *
+     * @return the model version, or null if not set
+     */
+    public String getModelVersion() {
+        return modelVersion;
+    }
+
+    /**
      * Resolves inherited values for all stages and generators.
      * <p>
      * This method propagates pipeline-level settings (engine, parallel) to
@@ -152,12 +163,13 @@ public class PipelineConfig {
                 && Objects.equals(generators, that.generators)
                 && Objects.equals(validation, that.validation)
                 && Objects.equals(metrics, that.metrics)
-                && Objects.equals(properties, that.properties);
+                && Objects.equals(properties, that.properties)
+                && Objects.equals(modelVersion, that.modelVersion);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(engine, parallel, stages, generators, validation, metrics, properties);
+        return Objects.hash(engine, parallel, stages, generators, validation, metrics, properties, modelVersion);
     }
 
     @Override
@@ -170,6 +182,7 @@ public class PipelineConfig {
                 ", validation=" + validation +
                 ", metrics=" + metrics +
                 ", properties=" + properties +
+                ", modelVersion=" + modelVersion +
                 '}';
     }
 
@@ -184,6 +197,7 @@ public class PipelineConfig {
         private ValidationConfig validation;
         private MetricsConfig metrics;
         private Map<String, String> properties;
+        private String modelVersion;
 
         /**
          * Sets the default transformation engine.
@@ -259,6 +273,17 @@ public class PipelineConfig {
          */
         public Builder properties(Map<String, String> properties) {
             this.properties = properties;
+            return this;
+        }
+
+        /**
+         * Sets the model version (raw, not normalized; null or blank means unset).
+         *
+         * @param modelVersion the model version
+         * @return this builder
+         */
+        public Builder modelVersion(String modelVersion) {
+            this.modelVersion = modelVersion;
             return this;
         }
 

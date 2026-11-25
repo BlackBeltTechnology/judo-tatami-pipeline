@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- judo-pipeline:execute with <modelVersion>1.2.3</modelVersion> (execute-northwind-zeta-model-version): the version
+     is in the RDBMS model and in the Liquibase context, not the placeholder. <contains> is a regular expression: the dots
+     are escaped, the quotes are literal. -->
+<verifications xmlns="http://maven.apache.org/verifications/1.0.0"
+               xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+               xsi:schemaLocation="http://maven.apache.org/verifications/1.0.0 http://maven.apache.org/xsd/verifications-1.0.0.xsd">
+    <files>
+        <file>
+            <location>target/generated-resources/model-zeta-version/northwind-rdbms_hsqldb.model</location>
+            <exists>true</exists>
+            <contains>version="1\.2\.3"</contains>
+        </file>
+        <file>
+            <location>target/generated-resources/model-zeta-version/northwind-liquibase_hsqldb.changelog.xml</location>
+            <exists>true</exists>
+            <contains>context="full and 1\.2\.3"</contains>
+        </file>
+    </files>
+</verifications>

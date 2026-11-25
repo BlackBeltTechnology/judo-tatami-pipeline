@@ -29,6 +29,7 @@ import hu.blackbelt.judo.pipeline.core.PipelineWorkflowFactories;
 import hu.blackbelt.judo.pipeline.core.WorkflowFactory;
 import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
 import hu.blackbelt.judo.tatami.workflow.DefaultWorkflowSave;
+import hu.blackbelt.judo.tatami.workflow.ModelVersions;
 import hu.blackbelt.judo.tatami.workflow.pipeline.PipelineParameters;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.plugin.AbstractMojo;
@@ -99,8 +100,12 @@ public class PipelineMojo extends AbstractMojo {
     @Parameter(property = "pipeline.parallel")
     private Boolean parallel;
 
-    /** Model version override. Defaults to project version. */
-    @Parameter(property = "pipeline.modelVersion", defaultValue = "${project.version}")
+    /**
+     * Model version override. Source order: this parameter, then the YAML {@code modelVersion}, then the project
+     * version (blank counts as unset). There is deliberately no {@code defaultValue}: it would make an explicit value
+     * indistinguishable from the default, so the YAML key could never win.
+     */
+    @Parameter(property = "pipeline.modelVersion")
     private String modelVersion;
 
     /** Destination directory for saved model artifacts. */
@@ -149,7 +154,7 @@ public class PipelineMojo extends AbstractMojo {
         MavenArtifactResolver resolver = new MavenArtifactResolver(repoSystem, repoSession, repositories);
         EsmModel esmModel = loadEsmModel(resolver);
         String modelName = extractModelName(esmModel);
-        getLog().info("Pipeline executing for model: " + modelName + " (version: " + modelVersion + ")");
+        getLog().info("Pipeline executing for model: " + modelName);
 
         // 5. Determine engine
         TransformationEngine engineToUse = pipelineConfig.getEngine() != null
@@ -164,6 +169,10 @@ public class PipelineMojo extends AbstractMojo {
 
         // 8. Get transformation context for model saving
         TransformationContext transformationContext = facade.getTransformationContext();
+        if (transformationContext != null) {
+            // the version the models actually carry (the workflow replaced the placeholder, a concrete ESM version wins)
+            getLog().info("ESM model version: " + extractModelVersion(transformationContext));
+        }
         if (transformationContext != null) {
             transformationContext.setModelName(modelName);
         }
@@ -224,6 +233,18 @@ public class PipelineMojo extends AbstractMojo {
         } catch (Exception e) {
             getLog().warn("Could not extract model name from ESM: " + e.getMessage());
             return "unknown";
+        }
+    }
+
+    private String extractModelVersion(TransformationContext context) {
+        try {
+            return context.getByClass(EsmModel.class)
+                    .flatMap(m -> m.getEsmModelResourceSupport().getStreamOfEsmNamespaceModel().findFirst())
+                    .map(Model::getVersion)
+                    .orElse(null);
+        } catch (Exception e) {
+            getLog().warn("Could not extract model version from ESM: " + e.getMessage());
+            return null;
         }
     }
 
@@ -322,7 +343,10 @@ public class PipelineMojo extends AbstractMojo {
             .generators(loaded.getGenerators())
             .validation(loaded.getValidation())
             .metrics(loaded.getMetrics())
-            .properties(loaded.getProperties());
+            .properties(loaded.getProperties())
+            // raw (un-normalized) value: the workflow normalizes it once per run
+            .modelVersion(ModelVersions.resolve(modelVersion, loaded.getModelVersion(),
+                    project != null ? project.getVersion() : null));
 
         if (engine != null && !engine.trim().isEmpty()) {
             try {
