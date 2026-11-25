@@ -54,6 +54,9 @@ public final class ConfigTranslator {
         builder.validateModels(config.getValidation() != null && config.getValidation().isEnabled());
         builder.enableMetrics(config.getMetrics() != null ? config.getMetrics().isEnabled() : true);
 
+        // Raw model version; the workflow normalizes it once, where it replaces the ESM placeholder
+        builder.modelVersion(config.getModelVersion());
+
         // Properties → typed fields
         builder.stringMaxLength(getIntProperty(props, "stringMaxLength", 65536));
         builder.rdbmsTablePrefix(getStringProperty(props, "rdbmsTablePrefix", "T_"));

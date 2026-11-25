@@ -28,6 +28,10 @@
         <file>
             <location>target/generated-resources/model-zeta/northwind-liquibase_hsqldb.changelog.xml</location>
             <exists>true</exists>
+            <!-- no <modelVersion>: the project version (JNG-6451). Locally a -SNAPSHOT normalized to
+                 x.y.z.<yyyyMMdd_HHmmss>_SNAPSHOT; on CI an already concrete x.y.z.<ts>_<sha>_<branch> kept as is.
+                 Either way a concrete version, never the $MODEL_VERSION_PLACEHOLDER$. <contains> is a regex. -->
+            <contains>full and \d+\.\d+\.\d+\.\d{8}_\d{6}_[A-Za-z0-9_]+"</contains>
         </file>
         <file>
             <location>target/generated-resources/model-zeta/northwind-liquibase_postgresql.changelog.xml</location>

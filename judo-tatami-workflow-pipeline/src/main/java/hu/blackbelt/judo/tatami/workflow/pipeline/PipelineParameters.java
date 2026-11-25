@@ -75,6 +75,14 @@ public class PipelineParameters {
     @Builder.Default
     private Boolean ignoreEsm2Ui = false;
 
+    // --- Model version ---
+
+    /**
+     * Raw (un-normalized) configured model version; {@code null} or blank means unset. It replaces the ESM
+     * placeholder version through {@code ModelVersions.normalize} (see {@code AbstractPipelineWorkflow}).
+     */
+    private String modelVersion;
+
     // --- RDBMS dialects ---
 
     @NonNull
