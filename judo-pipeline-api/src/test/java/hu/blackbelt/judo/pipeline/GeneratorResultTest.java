@@ -222,4 +222,17 @@ class GeneratorResultTest {
         assertThat(str).contains("ESM generator");
         assertThat(str).contains("2"); // file count
     }
+
+    @Test
+    @DisplayName("Should accept the SKIPPED status")
+    void shouldAcceptSkippedStatus() {
+        GeneratorResult result = GeneratorResult.builder()
+            .generatorName("psm-sdk")
+            .status(GeneratorStatus.SKIPPED)
+            .build();
+
+        assertThat(result.getStatus()).isEqualTo(GeneratorStatus.SKIPPED);
+        assertThat(result.getGeneratorName()).isEqualTo("psm-sdk");
+        assertThat(GeneratorStatus.valueOf("SKIPPED")).isEqualTo(GeneratorStatus.SKIPPED);
+    }
 }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TP-27: judo-pipeline:generate `generate-northwind-zeta-sdk` (pipeline.generator = psm-sdk, pipeline-zeta-generate.yaml)
+     re-generates the SDK from the models saved by execute-northwind-zeta-generators into its own targetDirectory:
+     the same spot files exist and carry the same marker as in the execute run (TP-26). -->
+<verifications xmlns="http://maven.apache.org/verifications/1.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/verifications/1.0.0 http://maven.apache.org/xsd/verifications-1.0.0.xsd">
+    <files>
+        <file>
+            <location>target/generated-sources/sdk-generate/hu/blackbelt/judo/pipeline/e2e/api/northwind/_default_transferobjecttypes/entities/order/OrderDao.java</location>
+            <exists>true</exists>
+            <contains>package hu\.blackbelt\.judo\.pipeline\.e2e\.api\.northwind\._default_transferobjecttypes\.entities\.order;</contains>
+        </file>
+        <file>
+            <location>target/generated-sources/sdk-generate/hu/blackbelt/judo/pipeline/e2e/api/northwind/northwind/Order.java</location>
+            <exists>true</exists>
+        </file>
+    </files>
+</verifications>

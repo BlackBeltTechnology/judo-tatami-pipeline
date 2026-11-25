@@ -22,9 +22,12 @@ package hu.blackbelt.judo.pipeline.plugin;
 
 import hu.blackbelt.judo.pipeline.ConfigException;
 import hu.blackbelt.judo.pipeline.ConfigValidator;
+import hu.blackbelt.judo.pipeline.GeneratorWorkConfig;
 import hu.blackbelt.judo.pipeline.PipelineConfig;
 import hu.blackbelt.judo.pipeline.PipelineError;
 import hu.blackbelt.judo.pipeline.YamlConfigLoader;
+import hu.blackbelt.judo.pipeline.core.ConfigTranslator;
+import hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorReport;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
@@ -113,6 +116,7 @@ public class ValidateMojo extends AbstractMojo {
             getLog().info("  Engine: " + pipelineConfig.getEngine());
             getLog().info("  Stages: " + pipelineConfig.getStages().size());
             getLog().info("  Generators: " + pipelineConfig.getGenerators().size());
+            logGenerators(pipelineConfig);
         } else {
             StringBuilder sb = new StringBuilder("Pipeline configuration validation failed:\n");
             for (PipelineError error : validationErrors) {
@@ -124,6 +128,20 @@ public class ValidateMojo extends AbstractMojo {
             if (failOnError) {
                 throw new MojoFailureException(sb.toString().trim());
             }
+        }
+    }
+
+    /** One line per generator: engine, type, URI count, {@code after} and phase. */
+    private void logGenerators(PipelineConfig pipelineConfig) {
+        if (pipelineConfig.getGenerators().isEmpty()) {
+            return;
+        }
+        try {
+            for (GeneratorWorkConfig generator : ConfigTranslator.toPipelineParameters(pipelineConfig).getGenerators()) {
+                getLog().info("    " + GeneratorReport.describe(generator));
+            }
+        } catch (RuntimeException e) {
+            getLog().warn("  Could not describe the generators: " + e.getMessage());
         }
     }
 

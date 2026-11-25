@@ -59,6 +59,7 @@ activated by `skipModules != true` — i.e. active by default, suppressed with
   judo-pipeline-maven-plugin-test
   judo-pipeline-generators
   judo-tatami-workflow-pipeline
+  judo-tatami-workflow-pipeline-generator
   judo-tatami-workflow-pipeline-etl
   judo-pipeline-testing
   judo-pipeline-performance
@@ -72,8 +73,9 @@ activated by `skipModules != true` — i.e. active by default, suppressed with
 | `judo-pipeline-core` | jar | The bridge from the YAML-driven API to the workflow pipeline: `PipelineFacade` implements `PipelineAggregator`, `ConfigTranslator` maps `PipelineConfig` → `PipelineParameters`, `WorkflowFactory` picks the Zeta or ETL workflow, `WorkflowRunner` executes it. Generators run as Work classes *inside* the workflow, not as a post-pipeline step; the caller reads the resulting models off `getTransformationContext()`. |
 | `judo-pipeline-maven-plugin` | maven-plugin | The build-time entry point — the six Mojos listed above bind the pipeline into a Maven lifecycle and accept `-D` overrides. |
 | `judo-pipeline-maven-plugin-test` | jar | Reactor itest, not published (install/deploy skipped): unpacks the Northwind ESM, runs `judo-pipeline:execute` (transformations only, `validation.enabled: true`, dialects `hsqldb`, `postgresql`) with `engine: ZETA`, and `maven-verifier-plugin` checks the model files in `destination` (`src/test/verifier/verification-zeta.xml`). Profile `etl-engine` (off by default) adds an `engine: ETL` execution with the `judo-tatami-workflow-pipeline-etl` plugin dependency (type `pom`) — blocked by ETL `Native(...)` static calls under a plugin class realm, see `AGENTS.md` of the module. See change: yaml-pipeline-adoption-blockers. |
-| `judo-pipeline-generators` | jar | Generator engine adapters discovered at runtime: `GeneratorEngineAdapter` as the base, `EsmGeneratorAdapter` / `PsmGeneratorAdapter` / `JslGeneratorAdapter` / `UiGeneratorAdapter` per source language, and `TemplateLoader` for template discovery. |
+| `judo-pipeline-generators` | jar | **Deprecated (`forRemoval`), superseded by `GeneratorWork` — nothing loads these adapters any more.** Generator engine adapters discovered at runtime: `GeneratorEngineAdapter` as the base, `EsmGeneratorAdapter` / `PsmGeneratorAdapter` / `JslGeneratorAdapter` / `UiGeneratorAdapter` per source language, and `TemplateLoader` for template discovery. |
 | `judo-tatami-workflow-pipeline` | bundle (OSGi) | The workflow implementation the facade drives, kept for backward compatibility (artifactId `judo-tatami-workflow-pipeline`, Bundle-SymbolicName `hu.blackbelt.judo.tatami.judo-tatami-workflow-pipeline`; was `judo-tatami-workflow` = same GAV/BSN as `judo-tatami`'s module, installs overwrote each other — renamed, see change: split-etl-artifacts. Superset fork: same 11 `hu.blackbelt.judo.tatami.workflow` classes + `pipeline` package — never put both jars on one classpath; no Epsilon engine — ETL add-ons come via the `-etl` aggregate): `AbstractPipelineWorkflow` with `EpsilonPipelineWorkflow` / `ZetaPipelineWorkflow`, the `DefaultWorkflow` family (`EsmDefaultWorkflow`, `PsmDefaultWorkflow`), the per-engine `EtlTransformationAdapter` / `ZetaTransformationAdapter` / `JavaTransformationAdapter`, and `WorkflowMetrics` with `DefaultWorkflowMetricsCollector`. |
+| `judo-tatami-workflow-pipeline-generator` | jar | Plain-jar generator support (not OSGi): the generic `GeneratorWork` that renders PSM/ESM/UI templates on the in-context models, found through `ServiceLoader<GeneratorWorkFactory>` (hook interface + `GeneratorResults` live in the bundle). `GeneratorEnvironment`, `TemplateUriResolver` (`mvn:` extract-once), `GeneratorClassLoaders` (one loader per generator), `PluginRealmGuard`, `GeneratorEngines` (psm/esm/ui dispatch), `GeneratorRunner` (the `generate` goal). Depends on the three Epsilon-free generator engines and `judo-generator-commons` (enforcer bans Epsilon); dependency of `judo-pipeline-maven-plugin`. See change: yaml-pipeline-generators. |
 | `judo-tatami-workflow-pipeline-etl` | pom | Aggregate of the 11 optional `-etl` (Epsilon ETL/EVL) add-ons. One `<type>pom</type>` dependency makes `EpsilonPipelineWorkflow` / `engine: ETL` / DUAL runnable; core carries no Epsilon engine, else `EtlEngineMissingException`. Test-scope dep of `judo-pipeline-testing`; plugin dependency for `engine: ETL`. |
 | `judo-pipeline-testing` | jar | The ETL↔Zeta equivalence harness: `PipelineComparator` diffs the two engines' outputs into `ComparisonResult` / `ModelDifference`, and `ExternalModelDiscovery` scans directories for model files to feed it. |
 | `judo-pipeline-performance` | jar | Benchmarking and profiling: `PipelinePerformanceBenchmark` orchestrates runs into `BenchmarkResult`, `PerformanceMetricsCollector` samples time and memory, `SyntheticModelGenerator` with `ModelSizeProfile` fabricates inputs at chosen scales, `HtmlReportGenerator` renders the report. |
@@ -150,8 +152,12 @@ stages:
     enabled: true
 
 generators:
-  - template: judo-psm-generator-sdk-core
-    engine: sdk
+  - name: psm-sdk
+    engine: psm
+    type: psm-sdk-core
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-common:${judo-psm-generator-sdk-core-version}
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-api:${judo-psm-generator-sdk-core-version}
     targetDirectory: ${project.build.directory}/generated-sources/sdk
 
 validation:
@@ -197,21 +203,34 @@ Built-in defaults    (lowest)
 │    ZetaTransformationAdapter             │
 │    → ExecutionResult                     │
 └─────────────────────┬────────────────────┘
-                      │ (if all stages SUCCESS)
+                      │ (same workflow: generators join the phases)
                       ▼
 ┌──────────────────────────────────────────┐
-│  Generator Loop                          │
+│  Generator Loop (inside the workflow)    │
 │                                          │
-│  for each enabled GeneratorConfig:       │
-│    DiscriminatorEvaluator.evaluate()     │
-│    GeneratorAdapter (via ServiceLoader)  │
-│    → GeneratorResult                     │
+│  AbstractPipelineWorkflow places one     │
+│  GeneratorWork per enabled generator in  │
+│  the phase after its `after` stage       │
+│  (psm 4, ui 3, esm 2 by default; final   │
+│  "Generators" phase after asm2query):    │
+│    GeneratorWorkFactory (ServiceLoader)  │
+│    PsmModel | EsmModel | UiModel from    │
+│      TransformationContext (no file)     │
+│    own class loader per generator        │
+│    Psm|Esm|UiGenerator.generateToDir...  │
+│    → GeneratorResults (never fails the   │
+│      phase; models are saved first)      │
 └─────────────────────┬────────────────────┘
                       │
                       ▼
                PipelineResult
-               (status, stages, generators, metrics, errors)
+               (status, stages, generatorResults: SUCCESS|FAILED|SKIPPED,
+                metrics, errors; FAILED when any generator FAILED)
+
 ```
+
+`judo-pipeline:generate` runs the same GeneratorWork on models loaded from
+`destination` (GeneratorRunner), in the current module's environment.
 
 ## Threading model
 
@@ -220,7 +239,9 @@ When `parallel: true` (ZETA engine only):
 - Stages with no inter-dependencies run concurrently in a `ForkJoinPool`
 - Stages that consume the output of an earlier stage wait for that stage to
   complete
-- Generator execution is always sequential and runs after all stages complete
+- Generators run as Works in the phase after their `after` stage (never before their model is produced and
+  validated: `esm` 2, `ui` 3, `psm` 4); a generator failure is recorded in `GeneratorResults`, it does not stop
+  later phases. In the sequential layout the generator slot follows the `after` stage
 - `PerformanceMetricsCollector` is thread-safe; each stage writes to its own
   `ExecutionResult`
 
@@ -306,12 +327,10 @@ Zeta and Java adapters, and one end-to-end integration test.
 
 ## Extension points
 
-Register a custom generator adapter via Java `ServiceLoader`:
-
-1. Implement `hu.blackbelt.judo.pipeline.GeneratorAdapter`
-2. Create `META-INF/services/hu.blackbelt.judo.pipeline.GeneratorAdapter`
-3. List your implementation class name in that file
-4. Add the JAR to the plugin's classpath
+Generators are configured, not registered: add a `generators:` entry (`engine`, `type`, `uris`, …) and put any
+extra helper jar in its `classpath:` list. The deprecated `GeneratorAdapter` SPI is no longer loaded by
+`ServiceLoader` (JNG-6452). The one `ServiceLoader` hook is `GeneratorWorkFactory`
+(`judo-tatami-workflow-pipeline` interface, `DefaultGeneratorWorkFactory` in `judo-tatami-workflow-pipeline-generator`).
 
 ## Technology stack
 

@@ -1,6 +1,10 @@
 # Pipeline Configuration Specification
 
-## ADDED Requirements
+## Purpose
+
+Defines the `pipeline.yaml` format, its sections (engine, stages, generators, validation, metrics), property expansion, validation and inheritance.
+
+## Requirements
 
 ### Requirement: YAML Configuration File Format
 The system SHALL load pipeline configuration from a YAML file named `pipeline.yaml`.

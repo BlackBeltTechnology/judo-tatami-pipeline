@@ -93,10 +93,11 @@ Each stage transforms one model into another:
 
 ### Generators
 
-Generators take a fully transformed model and produce source code or other artefacts.
-They run **after** all transformation stages complete successfully.
-
-Built-in generator templates: `psm-sdk-core`, `psm-jaxrs`, `psm-restassured`.
+Generators render Handlebars templates (PSM, ESM or UI engine) on the models of the run and write source code.
+They run **inside** the pipeline, in the phase after their `after` stage, on the in-memory models (no model file
+is read): a default `psm` generator runs next to `psm2asm`, a `ui` generator after `esm2ui`, an `esm` generator
+right after loading. Templates come from `mvn:` artifacts or directories listed in `uris` (later entries override
+earlier ones). See [`pipeline-yaml-reference.md`](pipeline-yaml-reference.md#generators) for every field.
 
 ---
 
@@ -171,11 +172,15 @@ stages:
 
 ```yaml
 generators:
-  - name: psm-sdk-core
-    enabled: true
-    template: psm-sdk-core
-    discriminator: "${actorType == 'USER'}"
+  - name: psm-sdk
+    engine: psm
+    type: psm-sdk-core
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-common:${judo-psm-generator-sdk-core-version}
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-api:${judo-psm-generator-sdk-core-version}
     targetDirectory: "${project.build.directory}/generated-sources/sdk"
+    templateParameters:
+      apiPrefix: com.example.api
 ```
 
 ### Metrics Configuration
@@ -229,17 +234,46 @@ mvn pipeline:execute -Dpipeline.stage=esm2psm
 
 ## Running Generators
 
-Generators run automatically after all stages succeed. To run generators only:
+### With `execute`
 
-```bash
-mvn pipeline:generate
+`pipeline:execute` runs every enabled generator of the YAML in the workflow and logs one line per generator:
+
+```
+Generator [OK] psm-sdk
+Generator [FAILED] ui-react: <error>
+Generator [SKIPPED] esm-e2e
 ```
 
-To run a specific generator:
+`PipelineResult.generatorResults` has one entry per configured generator (`SUCCESS`, `FAILED`, `SKIPPED`: disabled,
+or its phase was never reached because a transformation failed). **A failing generator does not stop the
+transformations**: all models are saved to `destination`, then the goal fails and lists the failed generators. A
+generator whose model is not in the context (for example a `ui` generator with `esm2ui` disabled) fails with a
+message naming the generator and the missing model. `enabled: false` is the only non-failing way to switch one off.
+
+The generator support (`judo-tatami-workflow-pipeline-generator`) is a dependency of the plugin. Configuring
+generators without it on the class path fails before any stage.
+
+### With `generate` (saved models)
+
+`pipeline:generate` runs selected generators on models saved by an earlier `execute`, in the **current** module:
 
 ```bash
-mvn pipeline:generate -Dpipeline.generator=psm-sdk-core
+mvn pipeline:generate -Dpipeline.destination=../model/target/generated-resources/model \
+                      -Dpipeline.generator=psm-sdk
 ```
+
+| Parameter | Property | Default | Description |
+|-----------|----------|---------|-------------|
+| `config` | `pipeline.config` | `pipeline.yaml` | YAML with the `generators:` block |
+| `destination` | `pipeline.destination` | `${project.build.directory}/generated-resources/model` | Directory of the saved models |
+| `modelName` | `pipeline.modelName` | the single `*-<kind>.model` in `destination` | Models are `<modelName>-psm.model`, `-esm.model`, `-ui.model`; none or several candidates is an error naming the directory |
+| `generator` | `pipeline.generator` | all | Generator `name`(s), comma-separated; a value that matches nothing is an error listing the configured names |
+| `failOnError` | `pipeline.failOnError` | `true` | `false` only logs a warning for a failed generator |
+| `discriminator` | `pipeline.discriminator` | — | **Removed**: setting it is an error; use `actors` / `applications` in the YAML |
+
+A missing model file is an error naming the file. The same generator code runs as in `execute`; base directory,
+project properties and the plugin realm are those of the current module, so use `generate` in each consumer
+module of a multi-module project (see the [migration guide](migration-guide.md)).
 
 ---
 

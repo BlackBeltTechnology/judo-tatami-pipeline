@@ -370,15 +370,42 @@ public class YamlConfigLoader {
                 Map<String, Object> genData = (Map<String, Object>) obj;
 
                 GeneratorConfig.Builder builder = GeneratorConfig.builder()
+                    .name(getString(genData, "name", null))
                     .engine(getString(genData, "engine", null))
+                    .type(getString(genData, "type", null))
                     .template(getString(genData, "template", null))
                     .discriminator(getString(genData, "discriminator", null))
-                    .targetDirectory(getString(genData, "targetDirectory", null));
+                    .after(getString(genData, "after", null))
+                    .targetDirectory(getString(genData, "targetDirectory", null))
+                    .contextAccessor(getString(genData, "contextAccessor", null))
+                    .uris(getStringList(genData, "uris"))
+                    .classpath(getStringList(genData, "classpath"))
+                    .actors(getStringList(genData, "actors"))
+                    .applications(getStringList(genData, "applications"))
+                    .helpers(getStringList(genData, "helpers"))
+                    .scanPackages(getStringList(genData, "scanPackages"))
+                    .variablePrecedence(getStringList(genData, "variablePrecedence"))
+                    .parameterFiles(getStringList(genData, "parameterFiles"))
+                    .scanDependencies(getBoolean(genData, "scanDependencies", null))
+                    .validateChecksum(getBoolean(genData, "validateChecksum", null))
+                    .enabled(getBoolean(genData, "enabled", null));
+
+                // templateParameters keep their YAML order
+                Map<String, Object> templateParameters = getMap(genData, "templateParameters");
+                if (templateParameters != null) {
+                    Map<String, String> parameters = new LinkedHashMap<>();
+                    templateParameters.forEach((k, v) -> {
+                        if (v != null) {
+                            parameters.put(k, String.valueOf(v));
+                        }
+                    });
+                    builder.templateParameters(parameters);
+                }
 
                 // Parse config map
                 Map<String, Object> configData = getMap(genData, "config");
                 if (configData != null) {
-                    builder.config(new HashMap<>(configData));
+                    builder.config(new LinkedHashMap<>(configData));
                 }
 
                 generators.add(builder.build());
@@ -436,6 +463,21 @@ public class YamlConfigLoader {
             return (List<Object>) value;
         }
         throw new ConfigException("Expected list for key: " + key);
+    }
+
+    /**
+     * Reads a list of strings; a scalar is accepted as a comma separated list, a missing key yields null
+     * (so that the {@code config:} fallback applies).
+     */
+    private static List<String> getStringList(Map<String, Object> data, String key) {
+        Object value = data.get(key);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Map) {
+            throw new ConfigException("Expected list for key: " + key);
+        }
+        return GeneratorConfig.toStringList(value);
     }
 
     private static String getString(Map<String, Object> data, String key, String defaultValue) {

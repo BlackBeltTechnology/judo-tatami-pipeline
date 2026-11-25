@@ -29,12 +29,18 @@ import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream;
 import org.eclipse.aether.RepositorySystem;
 import org.eclipse.aether.RepositorySystemSession;
 import org.eclipse.aether.artifact.DefaultArtifact;
+import org.eclipse.aether.collection.CollectRequest;
+import org.eclipse.aether.graph.Dependency;
+import org.eclipse.aether.graph.DependencyNode;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.eclipse.aether.resolution.ArtifactRequest;
 import org.eclipse.aether.resolution.ArtifactResolutionException;
 import org.eclipse.aether.resolution.ArtifactResult;
+import org.eclipse.aether.resolution.DependencyRequest;
+import org.eclipse.aether.resolution.DependencyResolutionException;
 
 import java.io.*;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -96,6 +102,56 @@ public class MavenArtifactResolver {
             }
             return file;
         }
+    }
+
+    /**
+     * Resolves a Maven coordinate ({@code g:a:v}, the text after {@code mvn:}) to the artifact file.
+     *
+     * @param coordinate the coordinate without the {@code mvn:} prefix and without {@code !subpath}
+     * @return the artifact file
+     * @throws IOException if the artifact cannot be resolved
+     */
+    public File resolveCoordinate(String coordinate) throws IOException {
+        return resolveArtifact("mvn:" + coordinate);
+    }
+
+    /**
+     * Resolves a Maven coordinate to the artifact file and its transitive compile/runtime dependencies (test,
+     * provided and optional dependencies are left out), in class path order, the artifact first. This is the class
+     * path of a generator's template class loader (yaml-pipeline-generators D4).
+     *
+     * @param coordinate the coordinate without the {@code mvn:} prefix and without {@code !subpath}
+     * @return the artifact file followed by its dependency files, without duplicates
+     * @throws IOException if the artifact or one of its dependencies cannot be resolved
+     */
+    public List<File> resolveWithDependencies(String coordinate) throws IOException {
+        List<File> files = new ArrayList<>();
+        files.add(resolveCoordinate(coordinate));
+        try {
+            CollectRequest collect = new CollectRequest(
+                    new Dependency(new DefaultArtifact(coordinate), "runtime"), repositories);
+            DependencyRequest request = new DependencyRequest(collect, MavenArtifactResolver::isCompileOrRuntime);
+            for (ArtifactResult result : repoSystem.resolveDependencies(repoSession, request).getArtifactResults()) {
+                File file = result.getArtifact() != null ? result.getArtifact().getFile() : null;
+                if (file != null && file.exists() && !files.contains(file)) {
+                    files.add(file);
+                }
+            }
+        } catch (DependencyResolutionException e) {
+            throw new IOException("Could not resolve the dependencies of: mvn:" + coordinate, e);
+        }
+        return files;
+    }
+
+    /** The root is accepted; below it only non-optional compile/runtime dependencies. */
+    private static boolean isCompileOrRuntime(DependencyNode node, List<DependencyNode> parents) {
+        Dependency dependency = node.getDependency();
+        if (dependency == null || parents.isEmpty()) {
+            return true;
+        }
+        String scope = dependency.getScope();
+        return !dependency.isOptional()
+                && (scope == null || scope.isEmpty() || "compile".equals(scope) || "runtime".equals(scope));
     }
 
     private File resolveArtifact(String mvnUrl) throws IOException {

@@ -185,3 +185,107 @@ For multi-module projects, add the aggregate goal to the parent POM:
 ```
 
 The aggregate goal collects results from all child modules at the end of the reactor build.
+
+---
+
+## Migrating the Generator Plugins (`judo-psm-generator-maven-plugin`, `judo-ui-generator-maven-plugin`, `judo-esm-generator-maven-plugin`)
+
+`judo-pipeline:execute` and `judo-pipeline:generate` run the same Handlebars generator engines as the legacy
+generator plugins, so each legacy `generate` `<execution>` becomes one `generators:` entry. Every rackinspect
+`generate` execution is expressible. See change: yaml-pipeline-generators (JNG-6452).
+
+### Mapping a legacy `<execution>` to YAML
+
+| Legacy `<configuration>` | `generators:` entry |
+|--------------------------|---------------------|
+| plugin (`psm` / `ui` / `esm` generator) | `engine: psm` / `ui` / `esm` |
+| `<type>` | `type` |
+| `<uris><uri>…` (`mvn:…`, `${override-dir}/ui-react`) | `uris` (same order: base first, overrides last; `mvn:` version via `${…-version}`) |
+| `<destination>` | `targetDirectory` |
+| `<templateParameters>` | `templateParameters` |
+| `<actors>` (ESM / PSM) | `actors` |
+| `<applications>` (UI) | `applications` |
+| `<discriminator>` | removed — `actors` / `applications` |
+| `<contextAccessor>`, `<helpers>`, `<scanPackages>`, `<scanDependencies>` | same names |
+| `<validateChecksum>` | `validateChecksum` |
+| `<variablePrecedence>`, `<parameterFiles>` | `variablePrecedence`, `parameterFiles` |
+| `<psm>` / `<ui>` / `<esm>` model input | none — `execute` uses the models of the run; `generate` reads them from `destination` |
+| `checksum`, `resetChecksum`, `synchronizeGitignore` goals | **not covered** — stay on the legacy plugins |
+
+```xml
+<!-- before: judo-ui-generator-maven-plugin -->
+<configuration>
+  <uris>
+    <uri>mvn:hu.blackbelt.judo.generator:judo-ui-react:${judo-ui-react-template-version}</uri>
+    <uri>${override-dir}/ui-react</uri>
+  </uris>
+  <type>ui-react</type>
+  <applications>${actor-name}</applications>
+  <destination>${basedir}</destination>
+  <templateParameters><appScope>${appScope}</appScope></templateParameters>
+</configuration>
+```
+
+```yaml
+# after: pipeline.yaml
+generators:
+  - name: ui-react
+    engine: ui
+    type: ui-react
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-ui-react:${judo-ui-react-template-version}
+      - ${project.basedir}/generator-overrides/ui-react
+    applications: [Admin]
+    targetDirectory: ${project.basedir}
+    templateParameters:
+      appScope: ${appScope}
+```
+
+### Class path rule
+
+Each generator has its **own class loader** over its `mvn:` template archives, their transitive compile/runtime
+dependencies (for example `judo-ui-react` → `judo-ui-typescript-rest-commons`, which carries the UI helpers) and the
+optional `classpath:` list; the plugin class path is the parent. Consequences:
+
+- Do **not** add template artifacts as `<dependencies>` of the plugin. A `@ContextAccessor` class in the plugin
+  realm fails the run, naming its jar.
+- Legacy plugins saw the whole module compile class path. A helper jar that is neither in a template archive's
+  dependency closure nor in `classpath:` is no longer visible: list it in `classpath` as a `mvn:` coordinate.
+- Template archives are extracted once per run into `target/pipeline-templates/<groupId>/<artifactId>/<version>/`.
+- The `jaxrs-api` templates use helpers of the `jaxrs-impl` artifact (`namedElementRestPath`): list every artifact
+  the legacy `<uris>` listed (`-common`, `-api`, `-impl`, `-osgi`).
+
+### Multi-module layouts
+
+Legacy projects run generators in several modules (`sdk`, `rest`, `frontend-react/<actor>`, `e2e/<actor>`), each
+with its own `${basedir}` and properties. Two layouts work:
+
+1. **`execute` once, `generate` per module (legacy-like).** The model module runs `execute` (models only, or with
+   generators); each consumer module runs `generate` with `pipeline.destination` pointing to the model module's
+   `destination` and `pipeline.generator=<name>`. Base directory, project properties and class path are those of the
+   consumer module, so module-local `${…}` values and relative `targetDirectory` values behave as before. The
+   consumer module needs its own YAML (or the shared one) with the entries it selects.
+2. **One-shot `execute`.** All generators run in the model module and write into sibling modules through explicit
+   `targetDirectory` values (`${project.basedir}/../sdk/target/generated-sources`). Project properties are those of
+   the model module (module-local properties such as `override-dir` must move into the YAML or `templateParameters`).
+
+### Deviations from the legacy plugins
+
+| Topic | Legacy | Pipeline |
+|-------|--------|----------|
+| Variable sources | `systemProperties` read nothing (effective list `projectProperties,templateVariables,propertiesFiles,environmentVariables`) | default list is that *effective* list; `systemProperties` reads `System.getProperties()` only when listed |
+| `parameterFiles` | default `judo-version.properties,generator-parameter.properties` under `target/fullstack-project`; a missing file is a WARN | default empty; a listed file that does not exist **fails** the generator |
+| `actors` / `applications` typo | zero files, success | the generator fails naming the unknown entry |
+| Failed generator | build fails at that execution | the transformations still finish and all models are saved, then the build fails |
+| `engine: jsl`, `engine: sdk`, `template:`-only, `discriminator` | accepted, never generated | validation error with a pointed message |
+| Epsilon | engines brought `epsilon-runtime-execution`, `poi`, `commons-collections`, the Northwind demo model | engines are Epsilon-free; external users of the engine artifacts declare what they use |
+
+### `generate` goal changes
+
+| Before | Now |
+|--------|-----|
+| `failOnError` default `false` (green build, no files) | default `true`; `-Dpipeline.failOnError=false` restores it |
+| `pipeline.generator` matched the template name | matches the generator `name`; a value that matches nothing is an error |
+| `pipeline.discriminator` | removed — setting it is an error (use `actors` / `applications`) |
+| `ServiceLoader<GeneratorAdapter>` (no adapter was ever registered) | removed; `GeneratorAdapter`, `judo-pipeline-generators`, `PipelineAggregator(Impl)` are `@Deprecated(forRemoval = true)` |
+| models passed as `null` | models loaded from `destination` (`<modelName>-psm.model`, `-esm.model`, `-ui.model`) |

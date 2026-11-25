@@ -1,6 +1,10 @@
 # Pipeline Maven Plugin Specification
 
-## ADDED Requirements
+## Purpose
+
+Defines the goals and parameters of `judo-pipeline-maven-plugin` (execute, generate, validate, compare, benchmark, aggregate) and how they integrate with the Maven build.
+
+## Requirements
 
 ### Requirement: Plugin Goal Structure
 The plugin SHALL provide five main goals: execute, generate, validate, compare, and benchmark.
