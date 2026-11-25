@@ -78,6 +78,22 @@
                             <writeResult>false</writeResult>
                         </configuration>
                     </execution>
+                    <!-- ZETA with an explicit <modelVersion>: it reaches the RDBMS model and the Liquibase context
+                         (JNG-6451). See change: yaml-pipeline-output-parity (TP-9). -->
+                    <execution>
+                        <id>execute-northwind-zeta-model-version</id>
+                        <phase>integration-test</phase>
+                        <goals>
+                            <goal>execute</goal>
+                        </goals>
+                        <configuration>
+                            <config>${project.basedir}/src/test/pipeline/pipeline-zeta.yaml</config>
+                            <esm>${project.build.directory}/classes/esm/northwind-esm.model</esm>
+                            <destination>${project.build.directory}/generated-resources/model-zeta-version</destination>
+                            <modelVersion>1.2.3</modelVersion>
+                            <writeResult>false</writeResult>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 
@@ -98,6 +114,16 @@
                         </goals>
                         <configuration>
                             <verificationFile>${project.basedir}/src/test/verifier/verification-zeta.xml</verificationFile>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>verify-model-version-zeta</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>verify</goal>
+                        </goals>
+                        <configuration>
+                            <verificationFile>${project.basedir}/src/test/verifier/verification-zeta-version.xml</verificationFile>
                         </configuration>
                     </execution>
                 </executions>

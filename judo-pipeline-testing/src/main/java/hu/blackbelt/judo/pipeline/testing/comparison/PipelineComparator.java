@@ -257,6 +257,7 @@ public class PipelineComparator {
             .validation(baseConfig.getValidation())
             .metrics(baseConfig.getMetrics())
             .properties(baseConfig.getProperties())
+            .modelVersion(baseConfig.getModelVersion())
             .engine(baseConfig.getEngine())
             .parallel(false) // single stage — no parallelism needed
             .build();
@@ -270,6 +271,7 @@ public class PipelineComparator {
             .validation(config.getValidation())
             .metrics(config.getMetrics())
             .properties(config.getProperties())
+            .modelVersion(config.getModelVersion())
             .engine(engine)
             .parallel(config.isParallel())
             .build();
