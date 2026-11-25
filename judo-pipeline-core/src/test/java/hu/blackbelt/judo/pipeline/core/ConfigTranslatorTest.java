@@ -6,6 +6,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -491,6 +493,196 @@ class ConfigTranslatorTest {
             assertThat(gen.getAfter()).isNull();
             assertThat(gen.getUris()).isEmpty();
             assertThat(gen.getTemplateParameters()).isEmpty();
+        }
+
+        private PipelineParameters translateYaml(String yaml) {
+            PipelineConfig config = YamlConfigLoader.load(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)),
+                    Map.of("project.build.directory", "target", "override-dir", "src/main/ui-react"));
+            return ConfigTranslator.toPipelineParameters(config);
+        }
+
+        @Test
+        @DisplayName("TP-1 every generator key of a rackinspect ui-react entry survives load + translate, in YAML order")
+        void generatorKeyRoundTrip() {
+            PipelineParameters params = translateYaml("""
+                    engine: ZETA
+                    generators:
+                      - name: ui-react-actor
+                        engine: ui
+                        type: ui-react
+                        uris:
+                          - mvn:hu.blackbelt.judo.generator:judo-ui-react:1.0.0
+                          - ${override-dir}
+                        classpath:
+                          - mvn:hu.blackbelt.judo.generator:judo-ui-typescript-rest-commons:1.0.0
+                        after: esm2ui
+                        targetDirectory: ${project.build.directory}/generated-sources/ui
+                        templateParameters:
+                          zeta: z
+                          apiPrefix: a
+                          model: m
+                          useCase: u
+                          alpha: 1
+                          beta: true
+                          omega: o
+                        applications:
+                          - rackinspect::actor::Admin
+                        actors:
+                          - rackinspect::Admin
+                        helpers:
+                          - com.example.Helper
+                        contextAccessor: com.example.Accessor
+                        scanDependencies: false
+                        scanPackages:
+                          - com.example
+                        validateChecksum: false
+                        variablePrecedence: projectProperties,templateVariables,systemProperties
+                        parameterFiles:
+                          - a.properties
+                          - b.properties
+                        enabled: true
+                    """);
+
+            assertThat(params.getGenerators()).hasSize(1);
+            GeneratorWorkConfig gen = params.getGenerators().get(0);
+            assertThat(gen.getName()).isEqualTo("ui-react-actor");
+            assertThat(gen.getEngine()).isEqualTo("ui");
+            assertThat(gen.getType()).isEqualTo("ui-react");
+            assertThat(gen.getUris()).containsExactly(
+                    "mvn:hu.blackbelt.judo.generator:judo-ui-react:1.0.0", "src/main/ui-react");
+            assertThat(gen.getClasspath()).containsExactly(
+                    "mvn:hu.blackbelt.judo.generator:judo-ui-typescript-rest-commons:1.0.0");
+            assertThat(gen.getAfter()).isEqualTo("esm2ui");
+            assertThat(gen.getTargetDirectory()).isEqualTo("target/generated-sources/ui");
+            assertThat(gen.getTemplateParameters()).containsExactly(
+                    Map.entry("zeta", "z"), Map.entry("apiPrefix", "a"), Map.entry("model", "m"),
+                    Map.entry("useCase", "u"), Map.entry("alpha", "1"), Map.entry("beta", "true"),
+                    Map.entry("omega", "o"));
+            assertThat(gen.getApplications()).containsExactly("rackinspect::actor::Admin");
+            assertThat(gen.getActors()).containsExactly("rackinspect::Admin");
+            assertThat(gen.getHelpers()).containsExactly("com.example.Helper");
+            assertThat(gen.getContextAccessor()).isEqualTo("com.example.Accessor");
+            assertThat(gen.isScanDependencies()).isFalse();
+            assertThat(gen.getScanPackages()).containsExactly("com.example");
+            assertThat(gen.isValidateChecksum()).isFalse();
+            assertThat(gen.getVariablePrecedence()).containsExactly(
+                    "projectProperties", "templateVariables", "systemProperties");
+            assertThat(gen.getParameterFiles()).containsExactly("a.properties", "b.properties");
+            assertThat(gen.isEnabled()).isTrue();
+        }
+
+        @Test
+        @DisplayName("TP-1 unset keys take the documented defaults")
+        void generatorDefaults() {
+            PipelineParameters params = translateYaml("""
+                    engine: ZETA
+                    generators:
+                      - engine: psm
+                        type: psm-sdk-core
+                        uris: [mvn:g:a:1]
+                    """);
+
+            GeneratorWorkConfig gen = params.getGenerators().get(0);
+            assertThat(gen.getName()).isEqualTo("psm-psm-sdk-core");
+            assertThat(gen.isEnabled()).isTrue();
+            assertThat(gen.isScanDependencies()).isTrue();
+            assertThat(gen.isValidateChecksum()).isTrue();
+            assertThat(gen.getVariablePrecedence()).isEmpty();
+            assertThat(gen.getActors()).isEmpty();
+            assertThat(gen.getApplications()).isEmpty();
+            assertThat(gen.getHelpers()).isEmpty();
+            assertThat(gen.getContextAccessor()).isNull();
+            assertThat(gen.getClasspath()).isEmpty();
+            assertThat(gen.getParameterFiles()).isEmpty();
+            assertThat(gen.getTargetDirectory()).isEqualTo("target/generated-sources");
+        }
+
+        @Test
+        @DisplayName("TP-2 keys only under config: are used")
+        void configMapFallback() {
+            PipelineParameters params = translateYaml("""
+                    engine: ZETA
+                    generators:
+                      - engine: psm
+                        type: psm-sdk-core
+                        config:
+                          uris: [mvn:g:fallback:1]
+                          after: psm2asm
+                          templateParameters:
+                            apiPrefix: fallback
+                          actors: [ns::A]
+                          enabled: false
+                    """);
+
+            GeneratorWorkConfig gen = params.getGenerators().get(0);
+            assertThat(gen.getUris()).containsExactly("mvn:g:fallback:1");
+            assertThat(gen.getAfter()).isEqualTo("psm2asm");
+            assertThat(gen.getTemplateParameters()).containsExactly(Map.entry("apiPrefix", "fallback"));
+            assertThat(gen.getActors()).containsExactly("ns::A");
+            assertThat(gen.isEnabled()).isFalse();
+        }
+
+        @Test
+        @DisplayName("TP-2 top-level keys win over the config: map")
+        void topLevelWinsOverConfigMap() {
+            PipelineParameters params = translateYaml("""
+                    engine: ZETA
+                    generators:
+                      - engine: psm
+                        type: psm-sdk-core
+                        uris: [mvn:g:top:1]
+                        after: psm2measure
+                        templateParameters:
+                          apiPrefix: top
+                        config:
+                          uris: [mvn:g:fallback:1]
+                          after: psm2asm
+                          templateParameters:
+                            apiPrefix: fallback
+                    """);
+
+            GeneratorWorkConfig gen = params.getGenerators().get(0);
+            assertThat(gen.getUris()).containsExactly("mvn:g:top:1");
+            assertThat(gen.getAfter()).isEqualTo("psm2measure");
+            assertThat(gen.getTemplateParameters()).containsExactly(Map.entry("apiPrefix", "top"));
+        }
+
+        @Test
+        @DisplayName("TP-4 unnamed entries with the same engine and type get -2, -3 suffixes")
+        void defaultNameDeduplication() {
+            PipelineParameters params = translateYaml("""
+                    engine: ZETA
+                    generators:
+                      - {engine: psm, type: psm-sdk-core, uris: [mvn:g:a:1], targetDirectory: target/a}
+                      - {engine: psm, type: psm-sdk-core, uris: [mvn:g:a:1], targetDirectory: target/b}
+                      - {engine: psm, type: psm-sdk-core, uris: [mvn:g:a:1], targetDirectory: target/c}
+                    """);
+
+            assertThat(params.getGenerators()).extracting(GeneratorWorkConfig::getName)
+                    .containsExactly("psm-psm-sdk-core", "psm-psm-sdk-core-2", "psm-psm-sdk-core-3");
+            assertThat(ConfigValidator.validate(YamlConfigLoader.load(
+                    new ByteArrayInputStream("""
+                            engine: ZETA
+                            generators:
+                              - {engine: psm, type: psm-sdk-core, uris: [mvn:g:a:1], targetDirectory: target/a}
+                              - {engine: psm, type: psm-sdk-core, uris: [mvn:g:a:1], targetDirectory: target/b}
+                            """.getBytes(StandardCharsets.UTF_8)), Map.of())))
+                    .as("no duplicate-name error for unnamed entries").isEmpty();
+        }
+
+        @Test
+        @DisplayName("TP-4 a default name never collides with an explicit one")
+        void defaultNameAvoidsExplicitNames() {
+            PipelineParameters params = translateYaml("""
+                    engine: ZETA
+                    generators:
+                      - {engine: psm, type: psm-sdk-core, uris: [mvn:g:a:1], targetDirectory: target/a}
+                      - {name: psm-psm-sdk-core, engine: psm, type: psm-sdk-core, uris: [mvn:g:a:1], targetDirectory: target/b}
+                    """);
+
+            assertThat(params.getGenerators()).extracting(GeneratorWorkConfig::getName)
+                    .containsExactly("psm-psm-sdk-core-2", "psm-psm-sdk-core");
         }
     }
 }

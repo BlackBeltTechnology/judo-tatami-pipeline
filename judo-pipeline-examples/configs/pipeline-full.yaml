@@ -35,15 +35,34 @@ stages:
     enabled: true
 
 generators:
-  - template: judo-psm-generator-sdk-core
-    engine: sdk
+  # PSM SDK (model classes, API): runs after PSM validation, next to psm2asm
+  - name: psm-sdk
+    engine: psm
+    type: psm-sdk-core
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-common:${judo-psm-generator-sdk-core-version}
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-api:${judo-psm-generator-sdk-core-version}
     targetDirectory: ${project.build.directory}/generated-sources/sdk
-  - template: judo-psm-generator-jaxrs
-    engine: sdk
+    templateParameters:
+      apiPrefix: com.example.api
+  - name: psm-jaxrs
+    engine: psm
+    type: psm-jaxrs
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-jaxrs-common:${judo-psm-generator-jaxrs-version}
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-jaxrs-api:${judo-psm-generator-jaxrs-version}
     targetDirectory: ${project.build.directory}/generated-sources/jaxrs
-  - template: judo-psm-generator-restassured
-    engine: sdk
+    templateParameters:
+      apiPrefix: com.example.api
+  - name: psm-restassured
+    engine: psm
+    type: psm-restassured
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-restassured-api:${judo-psm-generator-restassured-version}
     targetDirectory: ${project.build.directory}/generated-test-sources/restassured
+    templateParameters:
+      apiPrefix: com.example.api
+
 
 validation:
   enabled: true

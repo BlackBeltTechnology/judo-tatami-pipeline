@@ -21,36 +21,48 @@ package hu.blackbelt.judo.pipeline.plugin;
  */
 
 import hu.blackbelt.judo.pipeline.ConfigException;
-import hu.blackbelt.judo.pipeline.GeneratorAdapter;
-import hu.blackbelt.judo.pipeline.GeneratorConfig;
 import hu.blackbelt.judo.pipeline.GeneratorResult;
-import hu.blackbelt.judo.pipeline.GeneratorStatus;
+import hu.blackbelt.judo.pipeline.GeneratorWorkConfig;
 import hu.blackbelt.judo.pipeline.PipelineConfig;
+import hu.blackbelt.judo.pipeline.ConfigValidator;
+import hu.blackbelt.judo.pipeline.PipelineError;
 import hu.blackbelt.judo.pipeline.YamlConfigLoader;
+import hu.blackbelt.judo.pipeline.core.ConfigTranslator;
+import hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorEnvironment;
+import hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorReport;
+import hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorRunException;
+import hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorRunner;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.apache.maven.project.MavenProject;
+import org.eclipse.aether.RepositorySystem;
+import org.eclipse.aether.RepositorySystemSession;
+import org.eclipse.aether.repository.RemoteRepository;
 
 import java.io.File;
-import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.ServiceLoader;
 
 /**
- * Runs code generators configured in pipeline.yaml without executing transformation stages.
+ * Runs the code generators configured in pipeline.yaml on the saved models, without executing the transformation
+ * stages.
  * <p>
- * Loads generator configurations from pipeline.yaml and runs the specified generators.
- * Useful for regenerating code from existing models without re-running the full transformation pipeline.
+ * Loads the generator configurations from pipeline.yaml and runs the selected (enabled) generators one after the other
+ * through the same {@code GeneratorWork} the {@code execute} goal runs inside the workflow. The models the generators
+ * need ({@code <modelName>-psm.model}, {@code -esm.model}, {@code -ui.model}) are loaded from {@code destination}
+ * (the directory {@code execute} saved them to). Useful to regenerate code in a consumer module of a multi-module
+ * project (with {@code -Dpipeline.generator=<name>}) against the model module's {@code destination}.
  * <p>
- * Generator errors are non-fatal by default (build continues). Use {@code -Dpipeline.failOnError=true} to make them fatal.
+ * A failed generator fails the build by default; use {@code -Dpipeline.failOnError=false} to only warn. A missing or
+ * ambiguous model file, an unknown generator name and the removed {@code pipeline.discriminator} are errors.
+ * The goal runs the same logic as {@link GeneratorRunner}.
  */
 @Mojo(
     name = "generate",
@@ -66,6 +78,15 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
     private MavenProject project;
 
+    @Component
+    public RepositorySystem repoSystem;
+
+    @Parameter(defaultValue = "${repositorySystemSession}", readonly = true, required = true)
+    public RepositorySystemSession repoSession;
+
+    @Parameter(defaultValue = "${project.remoteProjectRepositories}", readonly = true, required = true)
+    public List<RemoteRepository> repositories;
+
     /**
      * Path to the pipeline configuration YAML file.
      */
@@ -73,14 +94,29 @@ public class GenerateMojo extends AbstractMojo {
     private File config;
 
     /**
-     * Run only the named generator (by template name).
-     * If not set, all configured generators are run.
+     * Directory that holds the saved models ({@code <modelName>-psm.model} etc.), the {@code destination} of the
+     * {@code execute} goal.
+     */
+    @Parameter(property = "pipeline.destination", defaultValue = "${project.build.directory}/generated-resources/model")
+    private File destination;
+
+    /**
+     * Model name: the models are {@code <modelName>-psm.model}, {@code -esm.model}, {@code -ui.model}. When not set,
+     * the single model of each needed kind in {@code destination} is used; none or several is an error.
+     */
+    @Parameter(property = "pipeline.modelName")
+    private String modelName;
+
+    /**
+     * Run only the named generator(s) (the {@code name} of the generator entry; comma-separated).
+     * If not set, all enabled generators are run. A name that matches no generator is an error.
      */
     @Parameter(property = "pipeline.generator")
     private String generator;
 
     /**
-     * Override discriminator expression for the selected generator.
+     * Removed. Setting it is an error: select the actors / applications with {@code actors} / {@code applications}
+     * in the generator configuration.
      */
     @Parameter(property = "pipeline.discriminator")
     private String discriminator;
@@ -92,10 +128,9 @@ public class GenerateMojo extends AbstractMojo {
     private boolean skip;
 
     /**
-     * Fail the build when a generator error occurs.
-     * Defaults to {@code false} (generator errors are non-fatal).
+     * Fail the build when a generator fails (default {@code true}); {@code false} only logs a warning.
      */
-    @Parameter(property = "pipeline.failOnError", defaultValue = "false")
+    @Parameter(property = "pipeline.failOnError", defaultValue = "true")
     private boolean failOnError;
 
     @Override
@@ -106,74 +141,31 @@ public class GenerateMojo extends AbstractMojo {
         }
 
         PipelineConfig pipelineConfig = loadConfig();
-        List<GeneratorConfig> generatorsToRun = selectGenerators(pipelineConfig);
-
-        if (generatorsToRun.isEmpty()) {
-            getLog().info("No generators configured or selected.");
+        failOnInvalidGenerators(pipelineConfig);
+        List<GeneratorWorkConfig> generators = ConfigTranslator.toPipelineParameters(pipelineConfig).getGenerators();
+        if (generators.isEmpty()) {
+            getLog().info("No generators configured.");
             return;
         }
 
-        getLog().info("Running " + generatorsToRun.size() + " generator(s)...");
+        ClassLoader realm = GenerateMojo.class.getClassLoader();
+        GeneratorSupport.checkRealm(realm);
+        GeneratorEnvironment environment = GeneratorSupport.environment(project,
+                new MavenArtifactResolver(repoSystem, repoSession, repositories), realm);
 
-        // Discover adapters via ServiceLoader (or direct instantiation when registered)
-        List<GeneratorAdapter> adapters = loadAdapters();
-
-        int succeeded = 0;
-        int failed = 0;
-        List<String> failedNames = new ArrayList<>();
-
-        for (GeneratorConfig genConfig : generatorsToRun) {
-            String templateName = genConfig.getTemplate();
-            getLog().info("  Generator: " + templateName);
-
-            GeneratorAdapter adapter = adapters.stream()
-                .filter(a -> a.supports(templateName))
-                .findFirst()
-                .orElse(null);
-
-            if (adapter == null) {
-                String msg = "No adapter found for generator template: " + templateName;
-                if (failOnError) {
-                    throw new MojoFailureException(msg);
-                }
-                getLog().warn(msg);
-                failed++;
-                failedNames.add(templateName);
-                continue;
-            }
-
-            // Apply discriminator override if provided
-            GeneratorConfig effectiveConfig = discriminator != null && !discriminator.isEmpty()
-                ? GeneratorConfig.builder()
-                    .engine(genConfig.getEngine())
-                    .template(genConfig.getTemplate())
-                    .discriminator(discriminator)
-                    .targetDirectory(genConfig.getTargetDirectory())
-                    .config(new HashMap<>(genConfig.getConfig()))
-                    .build()
-                : genConfig;
-
-            GeneratorResult result = adapter.generate(effectiveConfig, null);
-
-            if (result.getStatus() == GeneratorStatus.SUCCESS) {
-                getLog().info("    [OK] " + templateName);
-                succeeded++;
-            } else {
-                String errorMsg = "Generator failed: " + templateName
-                    + (result.getErrorMessage() != null ? " — " + result.getErrorMessage() : "");
-                if (failOnError) {
-                    throw new MojoFailureException(errorMsg);
-                }
-                getLog().warn("    [FAILED] " + errorMsg);
-                failed++;
-                failedNames.add(templateName);
-            }
+        GeneratorRunner.Outcome outcome;
+        try {
+            outcome = new GeneratorRunner(environment).run(generators, destination, modelName, generator, failOnError, discriminator);
+        } catch (GeneratorRunException e) {
+            throw new MojoFailureException(e.getMessage(), e);
         }
-
-        getLog().info("Generators complete: " + succeeded + " succeeded, " + failed + " failed");
-        if (failed > 0 && failOnError) {
-            throw new MojoFailureException("Generator(s) failed: " + failedNames);
+        for (GeneratorResult result : outcome.getResults()) {
+            getLog().info("  Generator " + GeneratorReport.line(result));
         }
+        for (String warning : outcome.getWarnings()) {
+            getLog().warn(warning);
+        }
+        getLog().info("Generators complete: " + outcome.getResults().size() + " generator(s)");
     }
 
     private PipelineConfig loadConfig() throws MojoExecutionException {
@@ -193,36 +185,6 @@ public class GenerateMojo extends AbstractMojo {
         }
     }
 
-    private List<GeneratorConfig> selectGenerators(PipelineConfig pipelineConfig) {
-        if (generator == null || generator.trim().isEmpty()) {
-            return pipelineConfig.getGenerators();
-        }
-
-        String selectedTemplate = generator.trim();
-        List<GeneratorConfig> selected = new ArrayList<>();
-        for (GeneratorConfig gen : pipelineConfig.getGenerators()) {
-            if (selectedTemplate.equals(gen.getTemplate())) {
-                selected.add(gen);
-            }
-        }
-
-        if (selected.isEmpty()) {
-            getLog().warn("No generator found with template name: " + selectedTemplate);
-        }
-        return selected;
-    }
-
-    private List<GeneratorAdapter> loadAdapters() {
-        List<GeneratorAdapter> adapters = new ArrayList<>();
-        // Load via ServiceLoader - adapters register themselves
-        ServiceLoader<GeneratorAdapter> loader = ServiceLoader.load(
-            GeneratorAdapter.class, Thread.currentThread().getContextClassLoader());
-        for (GeneratorAdapter adapter : loader) {
-            adapters.add(adapter);
-        }
-        return adapters;
-    }
-
     private Map<String, String> buildPropertyMap() {
         Map<String, String> props = new HashMap<>();
         if (project != null) {
@@ -238,5 +200,17 @@ public class GenerateMojo extends AbstractMojo {
             }
         }
         return props;
+    }
+
+    private void failOnInvalidGenerators(PipelineConfig pipelineConfig) throws MojoExecutionException {
+        List<PipelineError> generatorErrors = ConfigValidator.validateGenerators(pipelineConfig);
+        if (!generatorErrors.isEmpty()) {
+            StringBuilder sb = new StringBuilder("Invalid generators configuration:");
+            for (PipelineError error : generatorErrors) {
+                sb.append("\n  - ").append(error.getLocation() != null ? error.getLocation() + ": " : "")
+                        .append(error.getMessage());
+            }
+            throw new MojoExecutionException(sb.toString());
+        }
     }
 }

@@ -1,0 +1,6 @@
+# applicationBased (UiGeneratorTemplateMixin) templates: one file per application.
+templates:
+  - name: application
+    pathExpression: "#application.name + '/app.txt'"
+    templateName: ui/application.hbs
+    applicationBased: true

@@ -12,6 +12,45 @@
     <packaging>jar</packaging>
     <name>JUDO Pipeline Generators</name>
     <description>Code generator adapter implementations for the JUDO Pipeline</description>
+    <build>
+        <plugins>
+            <!-- No Epsilon / ETL / Northwind model on the compile/runtime class path (yaml-pipeline-generators D1a,
+                 TP-24); the rule bites on a transitive dependency too (searchTransitive). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>ban-epsilon</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>hu.blackbelt.epsilon:*:*:*:compile</exclude>
+                                        <exclude>hu.blackbelt.epsilon:*:*:*:runtime</exclude>
+                                        <exclude>org.eclipse.epsilon:*:*:*:compile</exclude>
+                                        <exclude>org.eclipse.epsilon:*:*:*:runtime</exclude>
+                                        <exclude>*:*-etl:*:*:compile</exclude>
+                                        <exclude>*:*-etl:*:*:runtime</exclude>
+                                        <exclude>*:*.model.northwind:*:*:compile</exclude>
+                                        <exclude>*:*.model.northwind:*:*:runtime</exclude>
+                                    </excludes>
+                                    <message>Epsilon, ETL and the Northwind models are banned from the compile/runtime class path (yaml-pipeline-generators D1a).</message>
+                                </bannedDependencies>
+                            </rules>
+                            <fail>true</fail>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
     <dependencies>
         <dependency>
             <groupId>hu.blackbelt.judo.tatami</groupId>

@@ -1,0 +1,6 @@
+# Uses the @TemplateHelper (helperMarker) and the @ContextAccessor (accessorTag) of a test helper jar.
+templates:
+  - name: helper
+    pathExpression: "'helper-' + #accessorTag + '.txt'"
+    templateName: psm/helper.hbs
+    actorTypeBased: false

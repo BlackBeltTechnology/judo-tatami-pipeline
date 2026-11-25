@@ -1,0 +1,6 @@
+# Overrides the per-model template of the base descriptor of the same name.
+templates:
+  - name: model
+    pathExpression: "'model.txt'"
+    templateName: psm/model-override.hbs
+    actorTypeBased: false

@@ -5,8 +5,8 @@ defaultPhase = COMPILE, requiresDependencyResolution = COMPILE, threadSafe = tru
 
 Runs the full JUDO transformation pipeline from `pipeline.yaml` by delegating to
 `PipelineFacade`, which drives `ZetaPipelineWorkflow` or `EpsilonPipelineWorkflow`.
-Generators execute as `Work` classes *inside* that workflow, in parallel with the
-transformation stages — not as a separate post-pass as in `GenerateMojo`.
+Configured generators are created and run by the workflow (`GeneratorWork`, placed by `after`), in parallel with the
+transformations of their phase, on the in-memory models of the context; this goal only supplies the Maven inputs. `GenerateMojo` runs them separately on saved models.
 
 ## Injected components
 
@@ -47,3 +47,9 @@ Step 6 is `PipelineWorkflowFactories.forEngine(engineToUse, esmModel)`. The faca
 ## Model version (yaml-pipeline-output-parity D3)
 
 `@Parameter(property = "pipeline.modelVersion")` has no `defaultValue` (it would hide the YAML key). `applyOverrides` sets `PipelineConfig.modelVersion` to `ModelVersions.resolve(modelVersion, yaml.getModelVersion(), project.getVersion())`, raw; the workflow normalizes it once. The pre-run log line drops the version; after `facade.execute()` the mojo logs `ESM model version: <root version of the context EsmModel>` (the version actually used, a concrete ESM version wins). Legacy `-DmodelVersion` is not read: use `-Dpipeline.modelVersion`. Itest: `judo-pipeline-maven-plugin-test` execution `execute-northwind-zeta-model-version` (TP-9). See change: yaml-pipeline-output-parity.
+
+## Generators (yaml-pipeline-generators D1b, D4)
+
+When at least one generator is enabled (`GeneratorSupport.hasEnabledGenerators(parameters.getGenerators())`): `PluginRealmGuard.check(PipelineMojo.class.getClassLoader())` runs first (a `@ContextAccessor` class in the realm → `MojoExecutionException` naming the jar), `GeneratorSupport.environment(project, resolver, realm)` builds the `GeneratorEnvironment` and the `WorkflowFactory` is wrapped: `context.put(environment)` then delegate. No generators → no guard, no environment, no change. `reportResult` logs `Generator [OK|FAILED|SKIPPED] <name>`; the failure message appends `(failed generators: a, b)` and the `GENERATOR` errors. Models are saved before the throw (a FAILED result always saves). See change: yaml-pipeline-generators. Itest: `judo-pipeline-maven-plugin-test` execution `execute-northwind-zeta-generators` (TP-26: SDK, JAX-RS, React base + override dir, esm test template in one run) and `generate-northwind-zeta-sdk` (TP-27). The plugin expands YAML `${...}` from the project's model properties only (`buildPropertyMap`), not from `-D` user properties; the itest copies its YAML through resource filtering for that reason. Docs: `docs/pipeline-yaml-reference.md`, `docs/user-guide.md`, `docs/migration-guide.md`.
+
+- Generator entries are validated with `ConfigValidator.validateGenerators` right after config load; any error → `MojoExecutionException` listing them, before any stage. See change: yaml-pipeline-generators (rank-10 review fix).

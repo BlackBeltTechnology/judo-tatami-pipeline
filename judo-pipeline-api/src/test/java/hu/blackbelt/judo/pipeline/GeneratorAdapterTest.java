@@ -100,9 +100,10 @@ class GeneratorAdapterTest {
     }
 
     @Test
-    @DisplayName("GeneratorStatus enum should have SUCCESS and FAILED values")
+    @DisplayName("GeneratorStatus enum should have SUCCESS, FAILED and SKIPPED values")
     void generatorStatusShouldHaveTwoValues() {
+        // SKIPPED (disabled generator, or phase never reached) was added by yaml-pipeline-generators (design D5)
         assertThat(GeneratorStatus.values()).containsExactlyInAnyOrder(
-            GeneratorStatus.SUCCESS, GeneratorStatus.FAILED);
+            GeneratorStatus.SUCCESS, GeneratorStatus.FAILED, GeneratorStatus.SKIPPED);
     }
 }

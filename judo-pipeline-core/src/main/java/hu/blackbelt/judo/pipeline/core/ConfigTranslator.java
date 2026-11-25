@@ -3,8 +3,10 @@ package hu.blackbelt.judo.pipeline.core;
 import hu.blackbelt.judo.pipeline.*;
 import hu.blackbelt.judo.tatami.workflow.pipeline.PipelineParameters;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -77,44 +79,61 @@ public final class ConfigTranslator {
         builder.generateTransferObjectTypes(getBooleanProperty(props, "generateTransferObjectTypes", true));
         builder.generateDefaultTransferObjectTypes(getBooleanProperty(props, "generateDefaultTransferObjectTypes", true));
 
-        // Generator work configurations
+        // Generator work configurations: explicit names are reserved first, so that a default name
+        // (<engine>-<type>) only gets a -2, -3 ... suffix when it collides with another entry
+        Set<String> usedNames = new HashSet<>();
         for (GeneratorConfig gen : config.getGenerators()) {
-            builder.generator(translateGenerator(gen));
+            if (gen.getName() != null && !gen.getName().isEmpty()) {
+                usedNames.add(gen.getName());
+            }
+        }
+        for (GeneratorConfig gen : config.getGenerators()) {
+            builder.generator(translateGenerator(gen, usedNames));
         }
 
         return builder.build();
     }
 
-    @SuppressWarnings("unchecked")
-    private static GeneratorWorkConfig translateGenerator(GeneratorConfig gen) {
-        Map<String, Object> cfg = gen.getConfig();
+    /**
+     * Translates one generator entry. {@link GeneratorConfig} getters already return the top-level value, else the
+     * {@code config:} fallback, so top-level keys win.
+     */
+    private static GeneratorWorkConfig translateGenerator(GeneratorConfig gen, Set<String> usedNames) {
+        String engine = gen.getEngine() != null ? gen.getEngine() : "psm";
+        String type = gen.getType() != null ? gen.getType() : gen.getTemplate();
         return GeneratorWorkConfig.builder()
-                .name(getConfigString(cfg, "name", gen.getEngine() + "-" + getConfigString(cfg, "type", gen.getTemplate())))
-                .engine(gen.getEngine() != null ? gen.getEngine() : getConfigString(cfg, "engine", "psm"))
-                .type(getConfigString(cfg, "type", gen.getTemplate()))
-                .after(getConfigString(cfg, "after", null))
-                .uris(cfg != null && cfg.get("uris") instanceof List ? (List<String>) cfg.get("uris") : List.of())
-                .targetDirectory(gen.getTargetDirectory())
-                .templateParameters(extractTemplateParameters(cfg))
+                .name(generatorName(gen, engine, type, usedNames))
+                .engine(engine)
+                .type(type)
+                .after(gen.getAfter())
+                .uris(gen.getUris())
+                .classpath(gen.getClasspath())
+                .targetDirectory(gen.getTargetDirectory() != null
+                        ? gen.getTargetDirectory() : GeneratorConfig.DEFAULT_TARGET_DIRECTORY)
+                .templateParameters(gen.getTemplateParameters())
+                .actors(gen.getActors())
+                .applications(gen.getApplications())
+                .helpers(gen.getHelpers())
+                .contextAccessor(gen.getContextAccessor())
+                .scanDependencies(gen.isScanDependencies())
+                .scanPackages(gen.getScanPackages())
+                .validateChecksum(gen.isValidateChecksum())
+                .variablePrecedence(gen.getVariablePrecedence())
+                .parameterFiles(gen.getParameterFiles())
+                .enabled(gen.isEnabled())
                 .build();
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, String> extractTemplateParameters(Map<String, Object> cfg) {
-        if (cfg == null) return Map.of();
-        Object params = cfg.get("templateParameters");
-        if (params instanceof Map) {
-            Map<String, Object> raw = (Map<String, Object>) params;
-            return raw.entrySet().stream()
-                    .collect(Collectors.toMap(Map.Entry::getKey, e -> String.valueOf(e.getValue())));
+    private static String generatorName(GeneratorConfig gen, String engine, String type, Set<String> usedNames) {
+        if (gen.getName() != null && !gen.getName().isEmpty()) {
+            return gen.getName();
         }
-        return Map.of();
-    }
-
-    private static String getConfigString(Map<String, Object> cfg, String key, String defaultValue) {
-        if (cfg == null) return defaultValue;
-        Object value = cfg.get(key);
-        return value != null ? value.toString() : defaultValue;
+        String base = engine + "-" + type;
+        String name = base;
+        for (int suffix = 2; !usedNames.add(name); suffix++) {
+            name = base + "-" + suffix;
+        }
+        return name;
     }
 
     private static boolean isStageIgnored(PipelineConfig config, PipelineStage stage) {
