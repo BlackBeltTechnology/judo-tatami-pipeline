@@ -78,13 +78,14 @@ class QueryStagePipelineTest {
 
     private static PipelineConfig load(String yaml) {
         return YamlConfigLoader.load(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)),
-                Map.of("project.build.directory", "target"));
+                ExampleConfigSupport.properties("target"));
     }
 
     private Run run(String yaml, String dirName) throws Exception {
         PipelineParameters parameters = ConfigTranslator.toPipelineParameters(load(yaml));
         EsmModel esm = EsmModel.loadEsmModel(esmLoadArgumentsBuilder().inputStream(new ByteArrayInputStream(esmBytes)));
         ZetaPipelineWorkflow workflow = new ZetaPipelineWorkflow(parameters, esm);
+        workflow.withGeneratorWorkFactory(ExampleConfigSupport.NO_OP_GENERATORS);
         workflow.startPipeline();
         TransformationContext context = workflow.getTransformationContext();
         context.setModelName(NAME);

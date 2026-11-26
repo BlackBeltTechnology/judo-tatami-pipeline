@@ -56,6 +56,35 @@
                 </executions>
             </plugin>
 
+            <!-- The generators YAML carries ${...} version placeholders (root-pom properties; the pipeline YAML has no
+                 Maven interpolation): copy it filtered, the other YAMLs stay untouched. See change: yaml-pipeline-generators. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>filter-generators-pipeline</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/pipeline</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/src/test/pipeline</directory>
+                                    <includes>
+                                        <include>pipeline-zeta-generators.yaml</include>
+                                        <include>pipeline-zeta-generate.yaml</include>
+                                    </includes>
+                                    <filtering>true</filtering>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
             <plugin>
                 <groupId>hu.blackbelt.judo.tatami</groupId>
                 <artifactId>judo-pipeline-maven-plugin</artifactId>
@@ -94,6 +123,36 @@
                             <writeResult>false</writeResult>
                         </configuration>
                     </execution>
+                    <!-- ZETA with generators (TP-26): models + SDK, JAX-RS, React (base jar + override dir) and an ESM test
+                         template generated in the one run; the template artifacts come from mvn: URIs of the YAML.
+                         See change: yaml-pipeline-generators. -->
+                    <execution>
+                        <id>execute-northwind-zeta-generators</id>
+                        <phase>integration-test</phase>
+                        <goals>
+                            <goal>execute</goal>
+                        </goals>
+                        <configuration>
+                            <config>${project.build.directory}/pipeline/pipeline-zeta-generators.yaml</config>
+                            <esm>${project.build.directory}/classes/esm/northwind-esm.model</esm>
+                            <destination>${project.build.directory}/generated-resources/model-zeta-generators</destination>
+                            <writeResult>false</writeResult>
+                        </configuration>
+                    </execution>
+                    <!-- Later: the `generate` goal re-runs only psm-sdk from the models saved above (pipeline.generator),
+                         with its own YAML / targetDirectory (TP-27). -->
+                    <execution>
+                        <id>generate-northwind-zeta-sdk</id>
+                        <phase>post-integration-test</phase>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                        <configuration>
+                            <config>${project.build.directory}/pipeline/pipeline-zeta-generate.yaml</config>
+                            <destination>${project.build.directory}/generated-resources/model-zeta-generators</destination>
+                            <generator>psm-sdk</generator>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 
@@ -124,6 +183,28 @@
                         </goals>
                         <configuration>
                             <verificationFile>${project.basedir}/src/test/verifier/verification-zeta-version.xml</verificationFile>
+                        </configuration>
+                    </execution>
+                    <!-- TP-26 / TP-27: generated sources of the generators YAML (execute) and of the generate goal. See change:
+                         yaml-pipeline-generators. -->
+                    <execution>
+                        <id>verify-generators-zeta</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>verify</goal>
+                        </goals>
+                        <configuration>
+                            <verificationFile>${project.basedir}/src/test/verifier/verification-zeta-generators.xml</verificationFile>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>verify-generate-zeta</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>verify</goal>
+                        </goals>
+                        <configuration>
+                            <verificationFile>${project.basedir}/src/test/verifier/verification-zeta-generate.xml</verificationFile>
                         </configuration>
                     </execution>
                 </executions>

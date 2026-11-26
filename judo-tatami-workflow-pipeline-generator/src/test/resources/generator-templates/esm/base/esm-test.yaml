@@ -1,0 +1,10 @@
+templates:
+  - name: model
+    pathExpression: "'model.txt'"
+    templateName: esm/model.hbs
+    actorTypeBased: false
+
+  - name: actor
+    pathExpression: "#actorType.name + '/actor.txt'"
+    templateName: esm/actor.hbs
+    actorTypeBased: true

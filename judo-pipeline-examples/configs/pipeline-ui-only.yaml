@@ -28,6 +28,10 @@ stages:
     enabled: false
 
 generators:
-  - template: judo-ui-react-template
+  # UI sources for one application; later `uris` override earlier ones (base template, then project overrides)
+  - name: ui-react
     engine: ui
+    type: ui-react
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-ui-react:${judo-ui-react-template-version}
     targetDirectory: ${project.build.directory}/generated-sources/ui

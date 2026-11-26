@@ -1,0 +1,97 @@
+# Transformations + generators (JNG-6452), run by judo-pipeline:execute `execute-northwind-zeta-generators` and, for the
+# psm-sdk generator only, again by judo-pipeline:generate `generate-northwind-zeta-sdk` (pipeline-zeta-generate.yaml).
+#
+# The file is copied FILTERED into target/pipeline (maven-resources-plugin, see pom.xml): the ${...} version
+# placeholders below are root-pom properties. The plugin itself expands ${...} only from the project's model
+# properties, so a -D override (./project.py builds pass the template versions as -D) would not reach the YAML;
+# resource filtering honours it. Relative `uris` / `targetDirectory` values resolve against the module base directory.
+#
+# Scheduling (parallel layout; `after` = the stage the model is taken from, default per engine):
+#   psm-sdk, psm-jaxrs  engine psm, default after esm2psm -> phase 4 "PSM Transformations", after validatePsm and next
+#                       to psm2asm / psm2measure (never next to esm2psm, which still produces the PSM model)
+#   ui-react            engine ui,  default after esm2ui  -> phase 3 "PSM Validations", next to validatePsm
+#   esm-e2e             engine esm, default after load    -> phase 2 "ESM Transformations", next to esm2psm / esm2ui
+# A generator failure never stops the transformations: every model is saved first, then the build fails.
+engine: ZETA
+parallel: true
+
+stages:
+  esm2psm:
+    enabled: true
+  esm2ui:
+    enabled: true
+  psm2asm:
+    enabled: true
+  psm2measure:
+    enabled: true
+  asm2expression:
+    enabled: true
+  asm2rdbms:
+    enabled: true
+    dialects:
+      - name: hsqldb
+        enabled: true
+  rdbms2liquibase:
+    enabled: true
+
+validation:
+  enabled: true
+
+generators:
+  # SDK: DTO / DAO API (the same generator is re-run by the `generate` goal, pipeline.generator=psm-sdk)
+  - name: psm-sdk
+    engine: psm
+    type: psm-sdk-core
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-common:${judo-psm-generator-sdk-core-version}
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-api:${judo-psm-generator-sdk-core-version}
+    targetDirectory: target/generated-sources/sdk
+    templateParameters:
+      apiPrefix: hu.blackbelt.judo.pipeline.e2e.api
+      generateOptionalTypes: true
+      generatePayloadValidator: true
+      identifierType: java.io.Serializable
+
+  # JAX-RS API: the template jar's StoredVariableHelper is the explicit @ContextAccessor (as in rackinspect rest)
+  - name: psm-jaxrs
+    engine: psm
+    type: psm-jaxrs
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-jaxrs-common:${judo-psm-generator-jaxrs-version}
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-jaxrs-api:${judo-psm-generator-jaxrs-version}
+      # the api templates use helpers of the impl artifact (namedElementRestPath), as in rackinspect rest
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-jaxrs-impl:${judo-psm-generator-jaxrs-version}
+    contextAccessor: hu.blackbelt.judo.psm.generator.jaxrs.api.StoredVariableHelper
+    targetDirectory: target/generated-sources/jaxrs
+    templateParameters:
+      apiPrefix: hu.blackbelt.judo.pipeline.e2e.api
+      implPrefix: hu.blackbelt.judo.pipeline.e2e.impl
+      osgiPrefix: hu.blackbelt.judo.pipeline.e2e.osgi
+      generateOpenApiAnnotations: true
+
+  # React application: base template jar, then the project override directory (a later uri overrides an earlier one)
+  - name: ui-react
+    engine: ui
+    type: ui-react
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-ui-react:${judo-ui-react-template-version}
+      - src/test/ui-react-override
+    applications:
+      - Admin
+    targetDirectory: target/generated-sources/ui-react
+    templateParameters:
+      uiMetaVersion: ${judo-meta-ui-version}
+      appModelName: northwind
+      appScope: pipeline-e2e
+      appVersion: 1.0.0
+      nodeVersion: 20.11.0
+      nodeInstallDir: target/node
+      muiLicensePlan: community
+
+  # Small test template inside this module: one file for the model, one per actor type
+  - name: esm-e2e
+    engine: esm
+    type: esm-e2e
+    uris:
+      - src/test/esm-template
+    targetDirectory: target/generated-sources/esm

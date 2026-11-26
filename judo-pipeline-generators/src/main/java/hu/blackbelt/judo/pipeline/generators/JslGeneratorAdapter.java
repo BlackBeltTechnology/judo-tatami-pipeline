@@ -52,7 +52,13 @@ import java.util.Set;
  *   <li>{@code "psmModel"} — the PSM model (for PSM-based templates)</li>
  *   <li>{@code "uiModel"} — the UI model (for UI-based templates)</li>
  * </ul>
+ *
+ * @deprecated Superseded by {@code hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorWork}
+ *             (module {@code judo-tatami-workflow-pipeline-generator}), which runs the generators inside the
+ *             workflow on the in-memory models of the TransformationContext (no adapter lookup, no {@code null} context).
+ *             Scheduled for removal.
  */
+@Deprecated(forRemoval = true)
 public class JslGeneratorAdapter implements GeneratorEngineAdapter<Object> {
 
     private static final Set<String> JSL_EXPLICIT_TEMPLATES = Set.of(

@@ -1,0 +1,6 @@
+# A Handlebars syntax error (unclosed block).
+templates:
+  - name: broken
+    pathExpression: "'broken.txt'"
+    templateName: psm/broken.hbs
+    actorTypeBased: false

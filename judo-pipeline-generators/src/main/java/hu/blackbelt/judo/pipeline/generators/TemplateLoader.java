@@ -47,7 +47,13 @@ import java.util.Optional;
  *   <li>The template name matches the Maven artifact ID
  *       (e.g., {@code judo-esm-fullstack-project-template})</li>
  * </ul>
+ *
+ * @deprecated Superseded by {@code hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorWork}
+ *             (module {@code judo-tatami-workflow-pipeline-generator}), which runs the generators inside the
+ *             workflow on the in-memory models of the TransformationContext (no adapter lookup, no {@code null} context).
+ *             Scheduled for removal.
  */
+@Deprecated(forRemoval = true)
 public class TemplateLoader {
 
     /** Config key for providing a custom template URI in GeneratorConfig.config */

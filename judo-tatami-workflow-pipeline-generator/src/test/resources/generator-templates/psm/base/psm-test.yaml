@@ -1,0 +1,16 @@
+# PSM test templates: a per-model file, a per-actor-type file and a file that prints the template variable `p`.
+templates:
+  - name: model
+    pathExpression: "'model.txt'"
+    templateName: psm/model.hbs
+    actorTypeBased: false
+
+  - name: actor
+    pathExpression: "#actorType.name + '/actor.txt'"
+    templateName: psm/actor.hbs
+    actorTypeBased: true
+
+  - name: vars
+    pathExpression: "'vars.txt'"
+    templateName: psm/vars.hbs
+    actorTypeBased: false

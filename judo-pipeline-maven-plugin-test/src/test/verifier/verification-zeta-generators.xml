@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TP-26: judo-pipeline:execute `execute-northwind-zeta-generators` (pipeline-zeta-generators.yaml): the model files,
+     the SDK API, a JAX-RS resource interface, the React app (base template + override marker) and the ESM test
+     template output exist. <contains> is a regular expression: dots are escaped. -->
+<verifications xmlns="http://maven.apache.org/verifications/1.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/verifications/1.0.0 http://maven.apache.org/xsd/verifications-1.0.0.xsd">
+    <files>
+        <file>
+            <location>target/generated-resources/model-zeta-generators/northwind-esm.model</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-resources/model-zeta-generators/northwind-psm.model</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-resources/model-zeta-generators/northwind-asm.model</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-resources/model-zeta-generators/northwind-ui.model</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-resources/model-zeta-generators/northwind-rdbms_hsqldb.model</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-resources/model-zeta-generators/northwind-liquibase_hsqldb.changelog.xml</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-sources/sdk/hu/blackbelt/judo/pipeline/e2e/api/northwind/_default_transferobjecttypes/entities/order/OrderDao.java</location>
+            <exists>true</exists>
+            <contains>package hu\.blackbelt\.judo\.pipeline\.e2e\.api\.northwind\._default_transferobjecttypes\.entities\.order;</contains>
+        </file>
+        <file>
+            <location>target/generated-sources/sdk/hu/blackbelt/judo/pipeline/e2e/api/northwind/northwind/Order.java</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-sources/jaxrs/hu/blackbelt/judo/pipeline/e2e/api/rest/northwind/services/OrderInfo.java</location>
+            <exists>true</exists>
+            <contains>public interface OrderInfo</contains>
+        </file>
+        <file>
+            <location>target/generated-sources/jaxrs/hu/blackbelt/judo/pipeline/e2e/impl/rest/northwind/services/OrderInfoImpl.java</location>
+            <exists>true</exists>
+        </file>
+        <file>
+            <location>target/generated-sources/ui-react/src/App.tsx</location>
+            <exists>true</exists>
+            <contains>G E N E R A T E D</contains>
+        </file>
+        <file>
+            <location>target/generated-sources/ui-react/package.json</location>
+            <exists>true</exists>
+            <contains>pipeline-e2e/admin-frontend</contains>
+        </file>
+        <file>
+            <location>target/generated-sources/ui-react/README.md</location>
+            <exists>true</exists>
+            <contains>PIPELINE-E2E-OVERRIDE-MARKER northwind - Admin</contains>
+        </file>
+        <file>
+            <location>target/generated-sources/esm/model.txt</location>
+            <exists>true</exists>
+            <contains>ESM-E2E-MODEL=northwind</contains>
+        </file>
+        <file>
+            <location>target/generated-sources/esm/Admin/actor.txt</location>
+            <exists>true</exists>
+            <contains>ESM-E2E-ACTOR=Admin</contains>
+        </file>
+    </files>
+</verifications>

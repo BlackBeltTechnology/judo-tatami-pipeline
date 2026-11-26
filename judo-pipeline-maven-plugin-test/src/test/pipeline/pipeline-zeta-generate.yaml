@@ -1,0 +1,18 @@
+# Input of judo-pipeline:generate `generate-northwind-zeta-sdk` (TP-27): the psm-sdk generator of
+# pipeline-zeta-generators.yaml, unchanged except for its own targetDirectory, run from the saved
+# northwind-psm.model by `pipeline.generator=psm-sdk`. Filtered like pipeline-zeta-generators.yaml (pom.xml).
+engine: ZETA
+
+generators:
+  - name: psm-sdk
+    engine: psm
+    type: psm-sdk-core
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-common:${judo-psm-generator-sdk-core-version}
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-api:${judo-psm-generator-sdk-core-version}
+    targetDirectory: target/generated-sources/sdk-generate
+    templateParameters:
+      apiPrefix: hu.blackbelt.judo.pipeline.e2e.api
+      generateOptionalTypes: true
+      generatePayloadValidator: true
+      identifierType: java.io.Serializable
