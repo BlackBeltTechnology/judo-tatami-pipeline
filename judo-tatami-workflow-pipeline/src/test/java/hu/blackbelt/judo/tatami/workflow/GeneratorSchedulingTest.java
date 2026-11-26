@@ -94,15 +94,15 @@ class GeneratorSchedulingTest {
         }
 
         /**
-         * The phases a generator can have run in, from the barrier of the phase flow: every work of an earlier phase
-         * ended before the generator started, every work of a later phase started after the generator ended; works
-         * of the generator's own phase are unordered against it (they run in parallel). A generator that ran in phase
-         * {@code P} is therefore always consistent with {@code P}; the held transformation works and generators
-         * ({@link #PARALLEL_HOLD_MS}) make a neighbouring phase inconsistent in practice.
+         * The phases a generator can have started in, from the barrier of the phase flow: every work of an earlier
+         * phase ended before the generator started, every work of a later phase started after the generator started;
+         * works of the generator's own phase are unordered against it (they run in parallel). Only the start counts:
+         * in the parallel layout a generator of phases 2..7 does not hold its phase open (it may still run while later
+         * phases do). A generator that started in phase {@code P} is therefore always consistent with {@code P}; the
+         * held transformation works ({@link #PARALLEL_HOLD_MS}) make a neighbouring phase inconsistent in practice.
          */
         Set<Integer> possiblePhases(String generator) {
             int generatorStart = start.get(generator);
-            int generatorEnd = end.get(generator);
             Set<Integer> phases = new TreeSet<>();
             for (int phase = 1; phase <= GeneratorPlacement.FINAL_PHASE; phase++) {
                 boolean consistent = true;
@@ -113,7 +113,7 @@ class GeneratorSchedulingTest {
                     if (work.getValue() < phase && end.get(work.getKey()) > generatorStart) {
                         consistent = false;
                     }
-                    if (work.getValue() > phase && start.get(work.getKey()) < generatorEnd) {
+                    if (work.getValue() > phase && start.get(work.getKey()) < generatorStart) {
                         consistent = false;
                     }
                 }
@@ -129,12 +129,19 @@ class GeneratorSchedulingTest {
     private static final class RecordingWorkflow extends ZetaPipelineWorkflow {
         private final Recorder recorder;
         private final long holdMs;
+        /** Label of the transformation work that reports FAILED (after its hold), null = none. */
+        private String failingLabel;
 
         RecordingWorkflow(PipelineParameters parameters, EsmModel esm, TransformationContext context,
                           Recorder recorder, long holdMs) {
             super(parameters, esm, context);
             this.recorder = recorder;
             this.holdMs = holdMs;
+        }
+
+        RecordingWorkflow failing(String label) {
+            this.failingLabel = label;
+            return this;
         }
 
         private Work record(String label, Work delegate) {
@@ -150,6 +157,9 @@ class GeneratorSchedulingTest {
                     try {
                         if (holdMs > 0) {
                             Thread.sleep(holdMs);
+                        }
+                        if (label.equals(failingLabel)) {
+                            return new DefaultWorkReport(WorkStatus.FAILED, new IllegalStateException(label + " failed"));
                         }
                         return delegate.call();
                     } catch (InterruptedException e) {
@@ -269,9 +279,11 @@ class GeneratorSchedulingTest {
         assertThat(recorder.possiblePhases("psm-after-liquibase")).as("after phase 7 -> final phase")
                 .contains(GeneratorPlacement.FINAL_PHASE);
 
-        // the default psm generator starts after validatePsm ended and ends before asm2rdbms starts
+        // the default psm generator starts after validatePsm ended and before the ASM validation (phase 5) starts
         assertThat(recorder.start.get("psm-default")).isGreaterThan(recorder.end.get("validatePsm"));
-        assertThat(recorder.end.get("psm-default")).isLessThan(recorder.start.get("asm2rdbms"));
+        assertThat(recorder.start.get("psm-default")).isLessThan(recorder.start.get("validateAsm"));
+        // every generator ended before the pipeline returned
+        assertThat(recorder.end.keySet()).containsAll(recorder.generatorsRun);
         // the final generator starts after asm2query ended
         assertThat(recorder.start.get("psm-after-liquibase")).isGreaterThan(recorder.end.get("asm2query"));
         // the generator after psm2asm starts only after psm2asm ended
@@ -279,6 +291,73 @@ class GeneratorSchedulingTest {
         // the collector exists in the context and every generator recorded into it
         assertThat(workflow.getTransformationContext().getByClass(GeneratorResults.class)).isPresent();
         assertThat(workflow.getTransformationContext().getByClass(GeneratorResults.class).get().size()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("parallel layout: a slow generator does not hold its phase, the pipeline waits for it at the end")
+    void slowGeneratorRunsOffThePhaseBarrier() throws Exception {
+        Recorder recorder = new Recorder();
+        PipelineParameters parameters = parameters(true, true, List.of(generator("psm-slow", "psm", null)));
+        RecordingWorkflow workflow = new RecordingWorkflow(parameters, NorthwindEsmModel.fullDemo(),
+                new TransformationContext(null), recorder, 50);
+        // far longer than every later phase together (phases 4..8 hold 50 ms each)
+        workflow.withGeneratorWorkFactory(recordingFactory(recorder, 3_000));
+
+        assertThat(workflow.startPipeline().getStatus()).isEqualTo(WorkStatus.COMPLETED);
+
+        assertThat(recorder.possiblePhases("psm-slow")).as("still starts in phase 4").contains(4);
+        assertThat(recorder.start.get("psm-slow")).isGreaterThan(recorder.end.get("validatePsm"));
+        // the later phases ran while the generator was still generating
+        assertThat(recorder.start.get("validateAsm")).as("phase 5 did not wait for the generator")
+                .isLessThan(recorder.end.get("psm-slow"));
+        assertThat(recorder.start.get("asm2query")).as("phase 8 did not wait for the generator")
+                .isLessThan(recorder.end.get("psm-slow"));
+        // ... and the pipeline returned only after the generator ended
+        assertThat(recorder.end).containsKey("psm-slow");
+        assertThat(recorder.end.get("psm-slow")).isGreaterThan(recorder.end.get("asm2query"));
+    }
+
+    @Test
+    @DisplayName("parallel layout: a generator that fails the work fails the pipeline at the join")
+    void failedGeneratorFailsThePipeline() throws Exception {
+        Recorder recorder = new Recorder();
+        PipelineParameters parameters = parameters(true, true, List.of(generator("psm-broken", "psm", null)));
+        RecordingWorkflow workflow = new RecordingWorkflow(parameters, NorthwindEsmModel.fullDemo(),
+                new TransformationContext(null), recorder, 0);
+        workflow.withGeneratorWorkFactory((config, context, metrics) -> new Work() {
+            @Override
+            public String getName() {
+                return "generator " + config.getName();
+            }
+
+            @Override
+            public WorkReport call() {
+                throw new IllegalStateException("engine crashed");
+            }
+        });
+
+        assertThatThrownBy(workflow::startPipeline)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Pipeline failed")
+                .hasRootCauseMessage("engine crashed");
+        assertThat(recorder.end).as("the transformations still ran to the end").containsKey("asm2query");
+    }
+
+    @Test
+    @DisplayName("parallel layout: a failed transformation still waits for the running generators")
+    void failedTransformationWaitsForGenerators() throws Exception {
+        Recorder recorder = new Recorder();
+        PipelineParameters parameters = parameters(true, true, List.of(generator("psm-slow", "psm", null)));
+        RecordingWorkflow workflow = new RecordingWorkflow(parameters, NorthwindEsmModel.fullDemo(),
+                new TransformationContext(null), recorder, 50).failing("validateAsm");
+        workflow.withGeneratorWorkFactory(recordingFactory(recorder, 1_500));
+
+        assertThatThrownBy(workflow::startPipeline).isInstanceOf(IllegalStateException.class);
+
+        // validateAsm (phase 5) failed while the generator ran; no generator may write after the pipeline returned
+        assertThat(recorder.end.get("validateAsm")).isLessThan(recorder.end.get("psm-slow"));
+        assertThat(recorder.end).containsKey("psm-slow");
+        assertThat(recorder.start).as("no phase after the failed one").doesNotContainKey("asm2query");
     }
 
     @Test

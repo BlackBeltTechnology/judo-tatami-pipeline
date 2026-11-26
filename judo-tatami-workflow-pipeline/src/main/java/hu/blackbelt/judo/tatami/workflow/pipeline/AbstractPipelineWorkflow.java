@@ -375,15 +375,24 @@ public abstract class AbstractPipelineWorkflow {
     }
 
     /** One parallel phase: the transformation works plus the generators placed in that phase. */
-    private static Optional<Work> parallelPhase(String name, int number, List<PlacedGenerator> generators,
-                                                Stream<Optional<Work>> works) {
+    /**
+     * One parallel phase: the transformation works plus the generators placed in that phase. With a {@code lane}
+     * the generators are launched into it (they start with the phase but do not hold it open); without one they are
+     * members of the phase.
+     */
+    private static Optional<Work> parallelPhase(PipelineTimeline timeline, GeneratorLane lane, String name, int number,
+                                                List<PlacedGenerator> generators, Stream<Optional<Work>> works) {
+        String label = "phase " + number;
         Stream<Optional<Work>> generatorWorks = generators.stream()
                 .filter(g -> g.parallelPhase == number)
-                .map(g -> Optional.of(g.work));
-        return Optional.of(aNewParallelFlow()
+                .map(g -> {
+                    Work timed = timeline.wrap(g.work, label);
+                    return Optional.of(lane != null ? lane.launcher(timed) : timed);
+                });
+        return Optional.of(timeline.wrap(aNewParallelFlow()
                 .named(name)
-                .execute(Stream.concat(works, generatorWorks))
-                .build());
+                .execute(Stream.concat(works.map(w -> w.map(work -> timeline.wrap(work, label))), generatorWorks))
+                .build(), label + " (wall)"));
     }
 
     // -------------------------------------------------------------------------
@@ -464,25 +473,33 @@ public abstract class AbstractPipelineWorkflow {
 
         WorkFlow workflow;
 
+        PipelineTimeline timeline = new PipelineTimeline();
+        // generators of phases 2..7 run off the phase barriers (see GeneratorLane); the FINAL_PHASE ones stay inline
+        long laneGenerators = generators.stream().filter(g -> g.parallelPhase != GeneratorPlacement.FINAL_PHASE).count();
+        GeneratorLane lane = p.getRunInParallel() && laneGenerators > 0 ? new GeneratorLane((int) laneGenerators) : null;
+
         if (p.getRunInParallel()) {
             List<Optional<Work>> phases = new ArrayList<>();
-            phases.add(parallelPhase("Source Validations", 1, generators, Stream.of(validateEsmWork)));
-            phases.add(parallelPhase("ESM Transformations", 2, generators, Stream.of(esm2PsmWork, esm2UiWork)));
+            phases.add(parallelPhase(timeline, lane, "Source Validations", 1, generators, Stream.of(validateEsmWork)));
+            phases.add(parallelPhase(timeline, lane, "ESM Transformations", 2, generators, Stream.of(esm2PsmWork, esm2UiWork)));
             // PSM validation needs the PSM produced by esm2psm (or the loaded source PSM when
             // esm2psm is ignored); it used to run before esm2psm and failed for ESM input.
-            phases.add(parallelPhase("PSM Validations", 3, generators, Stream.of(validatePsmWork)));
-            phases.add(parallelPhase("PSM Transformations", 4, generators, Stream.of(psm2AsmWork, psm2MeasureWork)));
-            phases.add(parallelPhase("ASM Validations", 5, generators, Stream.of(validateAsmWork)));
-            phases.add(parallelPhase("ASM Transformations", 6, generators, Stream.concat(
+            phases.add(parallelPhase(timeline, lane, "PSM Validations", 3, generators, Stream.of(validatePsmWork)));
+            phases.add(parallelPhase(timeline, lane, "PSM Transformations", 4, generators, Stream.of(psm2AsmWork, psm2MeasureWork)));
+            phases.add(parallelPhase(timeline, lane, "ASM Validations", 5, generators, Stream.of(validateAsmWork)));
+            phases.add(parallelPhase(timeline, lane, "ASM Transformations", 6, generators, Stream.concat(
                     Stream.of(asm2ExpressionWork, asm2KeycloakWork, asm2ScriptWork),
                     rdbmsWorks)));
-            phases.add(parallelPhase("Expression Validation and RDBMS/Script post-processing", 7, generators,
+            phases.add(parallelPhase(timeline, lane, "Expression Validation and RDBMS/Script post-processing", 7, generators,
                     Stream.concat(Stream.of(expressionValidationWork, script2OperationWork), liquibaseWorks)));
             // after the last parallel block: never concurrent with work over the ASM or expression ResourceSet
-            phases.add(asm2QueryWork);
+            phases.add(asm2QueryWork.map(work -> timeline.wrap(work, "phase 8")));
             // generators placed behind the transformations (after phase 7 or asm2query)
             if (generators.stream().anyMatch(g -> g.parallelPhase == GeneratorPlacement.FINAL_PHASE)) {
-                phases.add(parallelPhase("Generators", GeneratorPlacement.FINAL_PHASE, generators, Stream.empty()));
+                phases.add(parallelPhase(timeline, null, "Generators", GeneratorPlacement.FINAL_PHASE, generators, Stream.empty()));
+            }
+            if (lane != null) {
+                phases.add(Optional.of(timeline.wrap(lane.joinWork(), "end")));
             }
             workflow = aNewSequentialFlow()
                     .named("Full Pipeline (parallel stages)")
@@ -511,10 +528,10 @@ public abstract class AbstractPipelineWorkflow {
             }
             List<Optional<Work>> ordered = new ArrayList<>();
             slots.forEach((slot, works) -> {
-                works.forEach(ordered::add);
+                works.forEach(w -> ordered.add(w.map(work -> timeline.wrap(work, slot))));
                 generators.stream()
                         .filter(g -> g.sequentialSlot.equals(slot))
-                        .forEach(g -> ordered.add(Optional.of(g.work)));
+                        .forEach(g -> ordered.add(Optional.of(timeline.wrap(g.work, slot))));
             });
             workflow = aNewSequentialFlow()
                     .named("Full Pipeline (sequential)")
@@ -522,7 +539,17 @@ public abstract class AbstractPipelineWorkflow {
         }
 
         WorkFlowEngine engine = aNewWorkFlowEngine().build();
-        WorkReport report = engine.run(workflow);
+        WorkReport report;
+        try {
+            report = engine.run(workflow);
+        } finally {
+            if (lane != null) {
+                // a failed transformation skips the join: still no generator may write after the pipeline returned
+                lane.close();
+            }
+            // also on failure: shows how far the run got and what it spent the time on
+            log.info("{}", timeline.summary());
+        }
 
         if (report.getStatus() == WorkStatus.FAILED) {
             throw new IllegalStateException("Pipeline failed", report.getError());

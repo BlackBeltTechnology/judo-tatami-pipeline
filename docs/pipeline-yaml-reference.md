@@ -174,7 +174,7 @@ stages:
 
 Every enabled entry becomes one generator Work **inside** the pipeline workflow. It renders Handlebars templates
 with the PSM, ESM or UI generator engine on the model that is already in memory (no model file is read) and writes
-the sources to `targetDirectory`. Generators run in the phase after their `after` stage (see the phase table), not
+the sources to `targetDirectory`. Generators start in the phase after their `after` stage (see the phase table), not
 after the whole pipeline. See change: yaml-pipeline-generators.
 
 ### Generator Fields
@@ -232,11 +232,21 @@ Helper jars that are neither in a template archive's dependency closure nor in `
 | 8 | asm2query | asm2query | |
 | 9 | Generators (final) | — | `after` in phase 7 or `asm2query` |
 
-A generator runs in the phase after the phase of its `after` stage, but never before the **minimum phase** of its
-engine (the model is produced *and validated*): `esm` 2, `ui` 3, `psm` 4. A default `psm` generator therefore runs
-next to `psm2asm` and ends before `asm2rdbms` starts. In the sequential layout the generator slot is right after the
-`after` stage's last Work and not before the minimum phase's validation; a disabled `after` stage keeps its slot.
-A slow generator delays the next phase.
+A generator starts with the phase after the phase of its `after` stage, but never before the **minimum phase** of its
+engine (the model is produced *and validated*): `esm` 2, `ui` 3, `psm` 4. A default `psm` generator therefore starts
+next to `psm2asm`. A generator of phases 2–7 does **not** hold its phase open: the following phases run while it
+generates, and the pipeline waits for all generators at its end (also when a stage failed, so no generator writes
+after `execute` returned). A generator Work that throws fails the pipeline there. The works after phase 4 never read
+the PSM or UI model. Phase 9 generators run as before, after `asm2query`. Generators on the same model still run their
+engine one at a time (the engines are not thread safe on a shared model).
+
+In the sequential layout the generator slot is right after the `after` stage's last Work and not before the minimum
+phase's validation; a disabled `after` stage keeps its slot, and a slow generator delays the next stage.
+
+Every run logs a `Pipeline timeline` table at INFO (start / end / duration in seconds of each phase, transformation,
+validation and generator), and each generator logs `generator <name> timing: prepare …, wait for <engine> model …,
+engine …, <n> files` (prepare = template uris, class loader, helpers; wait = blocked by another generator on the same
+model). Use it to find what holds the model module on the build's critical path.
 
 ### Validation errors
 
