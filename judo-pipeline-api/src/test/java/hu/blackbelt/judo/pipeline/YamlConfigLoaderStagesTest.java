@@ -30,6 +30,14 @@ class YamlConfigLoaderStagesTest {
             "esm2psm", "psm2asm", "psm2measure", "asm2expression", "asm2keycloak", "asm2script",
             "asm2rdbms", "rdbms2liquibase", "script2operation", "esm2ui");
 
+    /** Properties the example configs reference: the build directory and the template versions of the generators. */
+    static final Map<String, String> EXAMPLE_PROPERTIES = Map.of(
+            "project.build.directory", "target",
+            "judo-psm-generator-sdk-core-version", "1.0.0",
+            "judo-psm-generator-jaxrs-version", "1.0.0",
+            "judo-psm-generator-restassured-version", "1.0.0",
+            "judo-ui-react-template-version", "1.0.0");
+
     private static InputStream yaml(String text) {
         return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
     }
@@ -138,7 +146,7 @@ class YamlConfigLoaderStagesTest {
                 "pipeline-benchmark.yaml", "pipeline-comparison.yaml", "pipeline-full.yaml",
                 "pipeline-minimal.yaml", "pipeline-rest-only.yaml", "pipeline-ui-only.yaml");
 
-        Map<String, String> properties = Map.of("project.build.directory", "target");
+        Map<String, String> properties = EXAMPLE_PROPERTIES;
         for (Path file : files) {
             PipelineConfig config = YamlConfigLoader.load(file, properties);
             assertThat(config.getStages()).as(file.toString()).isNotEmpty();
@@ -151,7 +159,7 @@ class YamlConfigLoaderStagesTest {
     void fullConfigListsTheRuntimeFileContract() {
         PipelineConfig config = YamlConfigLoader.load(
                 Path.of("..", "judo-pipeline-examples", "configs", "pipeline-full.yaml"),
-                Map.of("project.build.directory", "target"));
+                EXAMPLE_PROPERTIES);
 
         // <name>-asm, -measure, -expression, -rdbms_<dialect>, -asm2rdbms_<dialect> trace, -liquibase_<dialect>, -query
         for (String name : Arrays.asList("esm2psm", "psm2asm", "psm2measure", "asm2expression", "asm2rdbms",

@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * The production {@link PipelineWorkflowFactories#forEngine} over the Northwind ESM: the pipeline fills the facade's
  * context (so its models are saved under the model's name), the context hook for a wrapping factory, the null-context
  * guard, the save of an empty context and the PSM-validation order of the YAML pipeline.
- * See change: yaml-pipeline-adoption-blockers (TP-17, TP-18, TP-22, TP-23, TP-24).
+ * See change: yaml-pipeline-adoption-blockers (TP-17, TP-18, TP-22, TP-23, TP-24); yaml-pipeline-generators (TP-29).
  */
 @DisplayName("PipelineWorkflowFactories and the context-injecting workflow")
 class PipelineWorkflowFactoriesTest {
@@ -102,6 +102,32 @@ class PipelineWorkflowFactoriesTest {
     private static List<String> fileNames(File dir) {
         String[] names = dir.list();
         return names == null ? List.of() : Stream.of(names).sorted().collect(Collectors.toList());
+    }
+
+    // -------------------------------------------------------------------------
+    // TP-29 (yaml-pipeline-generators): transformations-only regression
+    // -------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("TP-29 a transformations-only YAML (no generators, no generator support on the class path) is SUCCESS with empty generatorResults and the same saved files in both layouts")
+    void transformationsOnlyRegression() throws Exception {
+        List<List<String>> saved = new ArrayList<>();
+        for (boolean parallel : new boolean[] {false, true}) {
+            PipelineConfig config = load(yaml(parallel));
+            PipelineFacade facade = PipelineFacade.withEsm(config, PipelineWorkflowFactories.forEngine(TransformationEngine.ZETA, esm()));
+
+            PipelineResult result = facade.execute();
+
+            assertThat(result.getStatus()).as("parallel=" + parallel + " " + result.getErrors()).isEqualTo(PipelineStatus.SUCCESS);
+            assertThat(result.getGeneratorResults()).as("parallel=" + parallel).isEmpty();
+            assertThat(result.getErrors()).isEmpty();
+            File dir = Files.createDirectories(tempDir.resolve("tp29-" + parallel)).toFile();
+            DefaultWorkflowSave.saveModels(false, facade.getTransformationContext(), dir,
+                    ConfigTranslator.toPipelineParameters(config).getDialectList());
+            saved.add(fileNames(dir));
+        }
+        assertThat(saved.get(0)).contains(modelName + "-asm.model", modelName + "-rdbms_hsqldb.model");
+        assertThat(saved.get(1)).as("parallel and sequential layouts save the same files").isEqualTo(saved.get(0));
     }
 
     // -------------------------------------------------------------------------

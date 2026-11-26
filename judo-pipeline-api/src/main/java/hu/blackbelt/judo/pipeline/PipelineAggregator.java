@@ -5,7 +5,13 @@ package hu.blackbelt.judo.pipeline;
  * <p>
  * Provides unified interface for executing ETL/Zeta transformations and code generation.
  * Supports selective stage execution, runtime engine switching, and concurrent read access.
+ *
+ * @deprecated Superseded by {@code hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorWork}
+ *             (module {@code judo-tatami-workflow-pipeline-generator}), which runs the generators inside the
+ *             workflow on the in-memory models of the TransformationContext (no adapter lookup, no {@code null} context).
+ *             Scheduled for removal.
  */
+@Deprecated(forRemoval = true)
 public interface PipelineAggregator {
 
     /**

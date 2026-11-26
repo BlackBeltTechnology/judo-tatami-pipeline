@@ -564,6 +564,97 @@ class YamlConfigLoaderTest {
         }
     }
 
+    @Nested
+    @DisplayName("Example configs and generator keys (yaml-pipeline-generators)")
+    class ExampleConfigs {
+
+        @Test
+        @DisplayName("TP-30 every judo-pipeline-examples/configs YAML loads and validates without error")
+        void everyExampleConfigIsValid() throws IOException {
+            Path configs = Path.of("..", "judo-pipeline-examples", "configs");
+            List<Path> files;
+            try (java.util.stream.Stream<Path> stream = Files.list(configs)) {
+                files = stream.filter(p -> p.getFileName().toString().endsWith(".yaml")).sorted()
+                    .collect(java.util.stream.Collectors.toList());
+            }
+            assertThat(files).isNotEmpty();
+
+            for (Path file : files) {
+                PipelineConfig config = YamlConfigLoader.load(file, YamlConfigLoaderStagesTest.EXAMPLE_PROPERTIES);
+                assertThat(ConfigValidator.validate(config)).as(file.getFileName() + " validation errors").isEmpty();
+            }
+        }
+
+        @Test
+        @DisplayName("TP-30 the generator examples use the D6 schema (engine, type, uris, no legacy template)")
+        void exampleGeneratorsUseTheNewSchema() {
+            PipelineConfig full = YamlConfigLoader.load(
+                Path.of("..", "judo-pipeline-examples", "configs", "pipeline-full.yaml"),
+                YamlConfigLoaderStagesTest.EXAMPLE_PROPERTIES);
+
+            assertThat(full.getGenerators()).isNotEmpty();
+            for (GeneratorConfig generator : full.getGenerators()) {
+                assertThat(generator.getEngine()).isIn("psm", "esm", "ui");
+                assertThat(generator.getType()).isNotBlank();
+                assertThat(generator.getUris()).isNotEmpty();
+                assertThat(generator.getTemplate()).isNull();
+            }
+        }
+
+        @Test
+        @DisplayName("Should read every D6 generator key as written, and a scalar list as comma separated")
+        void shouldReadGeneratorKeys() {
+            String yaml = """
+                engine: ZETA
+                generators:
+                  - name: g
+                    engine: ui
+                    type: ui-react
+                    uris: [a, b]
+                    classpath: mvn:x:y:1
+                    after: esm2ui
+                    templateParameters: {z: 1, a: two}
+                    actors: [ns::A]
+                    applications: ns::app::B, ns::app::C
+                    helpers: [h]
+                    contextAccessor: c.Acc
+                    scanDependencies: false
+                    scanPackages: [p]
+                    validateChecksum: false
+                    variablePrecedence: [projectProperties, templateVariables]
+                    parameterFiles: [f.properties]
+                    enabled: false
+                """;
+
+            GeneratorConfig gen = YamlConfigLoader.load(toInputStream(yaml), Collections.emptyMap())
+                .getGenerators().get(0);
+
+            assertThat(gen.getName()).isEqualTo("g");
+            assertThat(gen.getUris()).containsExactly("a", "b");
+            assertThat(gen.getClasspath()).containsExactly("mvn:x:y:1");
+            assertThat(gen.getTemplateParameters()).containsExactly(Map.entry("z", "1"), Map.entry("a", "two"));
+            assertThat(gen.getApplications()).containsExactly("ns::app::B", "ns::app::C");
+            assertThat(gen.isScanDependencies()).isFalse();
+            assertThat(gen.isValidateChecksum()).isFalse();
+            assertThat(gen.isEnabled()).isFalse();
+            assertThat(gen.getVariablePrecedence()).containsExactly("projectProperties", "templateVariables");
+        }
+
+        @Test
+        @DisplayName("Should reject a map where a list is expected")
+        void shouldRejectMapForList() {
+            String yaml = """
+                engine: ZETA
+                generators:
+                  - engine: psm
+                    uris: {a: b}
+                """;
+            assertThatThrownBy(() -> YamlConfigLoader.load(toInputStream(yaml), Collections.emptyMap()))
+                .isInstanceOf(ConfigException.class)
+                .hasMessageContaining("uris");
+        }
+    }
+
     // Helper method
     private InputStream toInputStream(String content) {
         return new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8));

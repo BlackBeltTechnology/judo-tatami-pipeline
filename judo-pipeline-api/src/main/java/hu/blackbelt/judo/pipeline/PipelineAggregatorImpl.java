@@ -15,8 +15,11 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  *
  * @deprecated Use {@code hu.blackbelt.judo.pipeline.core.PipelineFacade} from judo-pipeline-core instead.
  *             The facade delegates to the actual workflow pipeline and passes TransformationContext to generators.
+ *             Generators run through {@code hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorWork}
+ *             (module {@code judo-tatami-workflow-pipeline-generator}) inside the workflow, not as a post-stage
+ *             step with a {@code null} context. Scheduled for removal.
  */
-@Deprecated
+@Deprecated(forRemoval = true)
 public class PipelineAggregatorImpl implements PipelineAggregator {
 
     private final PipelineConfig config;

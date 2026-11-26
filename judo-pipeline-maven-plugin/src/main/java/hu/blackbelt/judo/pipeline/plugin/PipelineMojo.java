@@ -31,6 +31,8 @@ import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
 import hu.blackbelt.judo.tatami.workflow.DefaultWorkflowSave;
 import hu.blackbelt.judo.tatami.workflow.ModelVersions;
 import hu.blackbelt.judo.tatami.workflow.pipeline.PipelineParameters;
+import hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorEnvironment;
+import hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorReport;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -58,8 +60,14 @@ import java.util.*;
  * <p>
  * Delegates to {@link PipelineFacade} which runs the workflow pipeline
  * (built by {@link PipelineWorkflowFactories#forEngine}: Zeta or Epsilon workflow over the facade's context).
- * Generators run as Work classes inside the workflow, parallel with transformations.
- * After execution, saves all transformed models to the destination directory.
+ * The generators configured in {@code generators:} are created and run by the workflow itself, as Work classes
+ * ({@code GeneratorWork}) placed after the stage their {@code after} names, in parallel with the transformations of the
+ * same phase; they read the in-memory models from the context. This goal supplies what the generators need from
+ * Maven (base directory, project properties, artifact resolver, plugin realm) as a {@code GeneratorEnvironment} in the
+ * context, and checks the plugin realm for template classes first.
+ * <p>
+ * After execution, saves all transformed models to the destination directory (also when a generator failed), then
+ * fails the build listing the failed generators.
  */
 @Mojo(
     name = "execute",
@@ -146,6 +154,7 @@ public class PipelineMojo extends AbstractMojo {
         // 2. Load pipeline config from YAML
         PipelineConfig pipelineConfig = loadConfig();
         pipelineConfig = applyOverrides(pipelineConfig);
+        failOnInvalidGenerators(pipelineConfig);
 
         // 3. Translate config to parameters (needed for dialect list in save step)
         PipelineParameters parameters = ConfigTranslator.toPipelineParameters(pipelineConfig);
@@ -162,6 +171,17 @@ public class PipelineMojo extends AbstractMojo {
 
         // 6. Create workflow factory: the workflow fills the facade's context, so the models are saved from it
         WorkflowFactory factory = PipelineWorkflowFactories.forEngine(engineToUse, esmModel);
+        if (GeneratorSupport.hasEnabledGenerators(parameters.getGenerators())) {
+            // generators run inside the workflow: it needs the Maven inputs, and a plugin realm free of template classes
+            ClassLoader realm = PipelineMojo.class.getClassLoader();
+            GeneratorSupport.checkRealm(realm);
+            GeneratorEnvironment environment = GeneratorSupport.environment(project, resolver, realm);
+            WorkflowFactory workflowFactory = factory;
+            factory = (workflowParameters, context) -> {
+                context.put(environment);
+                return workflowFactory.create(workflowParameters, context);
+            };
+        }
 
         // 7. Execute via facade
         PipelineFacade facade = PipelineFacade.withEsm(pipelineConfig, factory);
@@ -192,6 +212,10 @@ public class PipelineMojo extends AbstractMojo {
         // 11. Fail build if pipeline failed
         if (result.getStatus() == PipelineStatus.FAILED && failOnError) {
             StringBuilder msg = new StringBuilder("Pipeline execution FAILED");
+            List<String> failedGenerators = GeneratorReport.failedNames(result.getGeneratorResults());
+            if (!failedGenerators.isEmpty()) {
+                msg.append(" (failed generators: ").append(String.join(", ", failedGenerators)).append(")");
+            }
             if (!result.getErrors().isEmpty()) {
                 msg.append(":\n");
                 for (PipelineError error : result.getErrors()) {
@@ -368,6 +392,9 @@ public class PipelineMojo extends AbstractMojo {
 
     private void reportResult(PipelineResult result) {
         getLog().info("Pipeline status: " + result.getStatus());
+        for (GeneratorResult generatorResult : result.getGeneratorResults()) {
+            getLog().info("  Generator " + GeneratorReport.line(generatorResult));
+        }
         if (!result.getErrors().isEmpty()) {
             getLog().warn("Errors:");
             for (PipelineError error : result.getErrors()) {
@@ -399,5 +426,17 @@ public class PipelineMojo extends AbstractMojo {
 
     private static String esc(String s) {
         return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    private void failOnInvalidGenerators(PipelineConfig pipelineConfig) throws MojoExecutionException {
+        List<PipelineError> generatorErrors = ConfigValidator.validateGenerators(pipelineConfig);
+        if (!generatorErrors.isEmpty()) {
+            StringBuilder sb = new StringBuilder("Invalid generators configuration:");
+            for (PipelineError error : generatorErrors) {
+                sb.append("\n  - ").append(error.getLocation() != null ? error.getLocation() + ": " : "")
+                        .append(error.getMessage());
+            }
+            throw new MojoExecutionException(sb.toString());
+        }
     }
 }

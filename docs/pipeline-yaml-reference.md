@@ -18,12 +18,14 @@ stages:                 # optional — all stages enabled by default
       - name: <dialect>
         enabled: <boolean>
 
-generators:             # optional, default: []
-  - name: <generator-name>
-    enabled: <boolean>
-    template: <template-name>
-    discriminator: <SpEL-expression>
+generators:             # optional, default: [] — see "generators" (JNG-6452)
+  - name: <generator-name>      # default <engine>-<type>, -2, -3 on collisions
+    engine: psm | esm | ui
+    type: <template-descriptor-name>
+    uris: [<template-uri>, ...] # later entries override earlier ones
     targetDirectory: <path>
+    after: <stage>              # default per engine
+    templateParameters: {<key>: <value>}
 
 validation:             # optional
   enabled: <boolean>
@@ -170,40 +172,125 @@ stages:
 **Required**: no
 **Default**: `[]` (no generators)
 
-Generators run **after** all stages succeed. They produce source code or other artefacts
-from the transformed models.
+Every enabled entry becomes one generator Work **inside** the pipeline workflow. It renders Handlebars templates
+with the PSM, ESM or UI generator engine on the model that is already in memory (no model file is read) and writes
+the sources to `targetDirectory`. Generators run in the phase after their `after` stage (see the phase table), not
+after the whole pipeline. See change: yaml-pipeline-generators.
 
 ### Generator Fields
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `name` | string | yes | — | Unique generator identifier |
-| `enabled` | boolean | no | `true` | Whether to run this generator |
-| `template` | string | yes | — | Template identifier (determines which adapter handles it) |
-| `discriminator` | string | no | `"true"` | SpEL expression to filter actors |
-| `targetDirectory` | string | no | `${project.build.directory}/generated-sources` | Output directory |
+| `name` | string | no | `<engine>-<type>`; a 2nd, 3rd… generator with the same default gets `-2`, `-3` | Unique identifier; used by `pipeline.generator` of the `generate` goal and in results |
+| `engine` | string | yes | — | `psm`, `esm` or `ui` (`jsl` is rejected: "JSL generators are not supported by the YAML pipeline") |
+| `type` | string | yes | — | Descriptor name of the template (the `<type>.yaml` inside the template archive), e.g. `psm-sdk-core`, `psm-jaxrs`, `ui-react` |
+| `uris` | list of string | yes | — | Ordered template locations; a template present in a later entry overrides the same template of an earlier one (base first, project overrides last) |
+| `classpath` | list of string | no | `[]` | Extra `mvn:` artifacts added to the generator's own class loader (helper jars outside the templates' dependency closure) |
+| `after` | string | no | `esm2psm` (psm), `esm2ui` (ui), `load` (esm) | Stage after which the generator runs: `load` or a stage name (case-insensitive); `jsl2psm` / `jsl2ui` are rejected |
+| `targetDirectory` | string | yes | — | Output directory; a relative path resolves against the module base directory (`${project.basedir}`) |
+| `templateParameters` | map | no | `{}` | Template variables (`apiPrefix`, `appScope`, …) |
+| `actors` | list of string | no | all | ESM / PSM generators: only these actor types (`ns::Name`); a name that matches nothing fails the generator |
+| `applications` | list of string | no | all | UI generators: only these applications (FQName); a name that matches nothing fails the generator |
+| `helpers` | list of string | no | `[]` | Extra helper class names |
+| `contextAccessor` | string | no | scanned | Explicit `@ContextAccessor` class (e.g. `hu.blackbelt.judo.psm.generator.jaxrs.api.StoredVariableHelper`); required when the template archives carry several |
+| `scanDependencies` | boolean | no | `true` | Include the dependencies of the template archives in the helper scan |
+| `scanPackages` | list of string | no | all | Restrict the helper scan to these packages |
+| `validateChecksum` | boolean | no | `true` | Keep hand-edited generated files (`.generated-files*` checksum files) |
+| `variablePrecedence` | list of string | no | `projectProperties,templateVariables,propertiesFiles,environmentVariables` | Sources of the template variables; a later source overrides an earlier one; `systemProperties` is read only when listed |
+| `parameterFiles` | list of string | no | `[]` | Properties files; resolved against the base directory, then the target directory; a listed file that does not exist fails the generator |
+| `enabled` | boolean | no | `true` | `false` is the only non-failing way to switch a generator off (result `SKIPPED`) |
 
-### Built-in Templates
+The legacy `template`, `discriminator` and `config:` map are still parsed: `config:` keys are a fallback for the
+top-level keys; a `template:`-only entry or a `discriminator` is a validation error (use `engine`/`type`/`uris`
+and `actors`/`applications`).
 
-| Template | Description |
-|----------|-------------|
-| `psm-sdk-core` | Java SDK core classes |
-| `psm-jaxrs` | JAX-RS REST API server stubs |
-| `psm-restassured` | RestAssured test client |
-| `judo-ui-react` | React UI components |
+### Template URIs
+
+| Form | Resolution |
+|------|------------|
+| `mvn:<groupId>:<artifactId>:<version>[!<subdir>]` | Resolved through the Maven build (with its transitive compile/runtime dependencies), extracted once per run to `target/pipeline-templates/<g>/<a>/<v>/` |
+| `file:<url>` or an absolute path | Used as is |
+| anything else | A path relative to the module base directory |
+
+Each generator gets **its own class loader** over its `mvn:` template archives and their dependencies (plus
+`classpath:` entries); the plugin class path is the parent. Template artifacts must therefore be listed in `uris` /
+`classpath`, not as plugin `<dependencies>` (a `@ContextAccessor` class found in the plugin realm fails the run).
+Helper jars that are neither in a template archive's dependency closure nor in `classpath` are not visible
+(legacy plugins saw the whole module class path).
+
+### Phase table (parallel layout)
+
+| # | Phase | Works | Generators placed here |
+|---|-------|-------|------------------------|
+| 1 | Source Validations | validateEsm | — |
+| 2 | ESM Transformations | esm2psm, esm2ui | `esm` (default, `after: load`) |
+| 3 | PSM Validations | validatePsm | `ui` (default, `after: esm2ui`) |
+| 4 | PSM Transformations | psm2asm, psm2measure | `psm` (default, `after: esm2psm`) |
+| 5 | ASM Validations | validateAsm | `after: psm2asm` / `psm2measure` |
+| 6 | ASM Transformations | asm2expression, asm2keycloak, asm2script, asm2rdbms×dialect | |
+| 7 | Expression validation, RDBMS/Script post-processing | rdbms2liquibase×dialect | |
+| 8 | asm2query | asm2query | |
+| 9 | Generators (final) | — | `after` in phase 7 or `asm2query` |
+
+A generator runs in the phase after the phase of its `after` stage, but never before the **minimum phase** of its
+engine (the model is produced *and validated*): `esm` 2, `ui` 3, `psm` 4. A default `psm` generator therefore runs
+next to `psm2asm` and ends before `asm2rdbms` starts. In the sequential layout the generator slot is right after the
+`after` stage's last Work and not before the minimum phase's validation; a disabled `after` stage keeps its slot.
+A slow generator delays the next phase.
+
+### Validation errors
+
+`validate`, `execute` and `generate` reject (before any stage runs): unknown or missing `engine`, no `type`, empty
+`uris`, a `discriminator`, an unknown `after` / `jsl2psm` / `jsl2ui` / an `after` earlier than the stage that
+produces the engine's model (e.g. `engine: psm, after: load`), a duplicate explicit `name`, two enabled generators
+with the same `targetDirectory`. A generator whose model is not in the context (its stage is disabled or failed)
+fails at run time: `generator '<name>': <engine> model not available (stage '<after>' disabled or failed)`.
+
+### Results
+
+`PipelineResult.generatorResults` carries one `GeneratorResult` per configured generator: `generatorName`,
+`status` (`SUCCESS`, `FAILED`, `SKIPPED` — disabled, or its phase was never reached), `generatedFiles`,
+`executionTimeMs`, `error`. A failing generator does **not** stop the transformations: every model is saved first,
+then the run is `FAILED` and `judo-pipeline:execute` throws, listing the failed generators.
 
 ### Example
 
 ```yaml
 generators:
-  - name: sdk-core
-    template: psm-sdk-core
-    discriminator: "${actorType == 'USER'}"
-    targetDirectory: "${project.build.directory}/generated-sources/sdk"
-  - name: rest-api
-    template: psm-jaxrs
-    targetDirectory: "${project.build.directory}/generated-sources/api"
+  - name: psm-sdk
+    engine: psm
+    type: psm-sdk-core
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-common:${judo-psm-generator-sdk-core-version}
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-api:${judo-psm-generator-sdk-core-version}
+    targetDirectory: ${project.build.directory}/generated-sources/sdk
+    templateParameters:
+      apiPrefix: com.example.api
+  - name: psm-jaxrs
+    engine: psm
+    type: psm-jaxrs
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-jaxrs-common:${judo-psm-generator-jaxrs-version}
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-jaxrs-api:${judo-psm-generator-jaxrs-version}
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-jaxrs-impl:${judo-psm-generator-jaxrs-version}
+    contextAccessor: hu.blackbelt.judo.psm.generator.jaxrs.api.StoredVariableHelper
+    targetDirectory: ${project.build.directory}/generated-sources/jaxrs
+    templateParameters:
+      apiPrefix: com.example.api
+      implPrefix: com.example.impl
+      osgiPrefix: com.example.osgi
+  - name: ui-react                 # base template, then the project overrides
+    engine: ui
+    type: ui-react
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-ui-react:${judo-ui-react-template-version}
+      - ${project.basedir}/generator-overrides/ui-react
+    applications: [Admin]
+    targetDirectory: ${project.basedir}/frontend
 ```
+
+A complete Northwind run (SDK, JAX-RS, React with an override, ESM test template) is
+`judo-pipeline-maven-plugin-test/src/test/pipeline/pipeline-zeta-generators.yaml`.
 
 ---
 
@@ -251,8 +338,10 @@ The metrics JSON contains per-stage elapsed time, peak memory, and throughput va
 
 ## Property Substitution
 
-Paths support Maven property substitution for `${project.build.directory}` and similar
-Maven model properties.
+Values support `${...}` substitution from the Maven project: `project.basedir`, `project.build.directory`,
+`project.version`, `project.artifactId`, `project.groupId` and the project's own `<properties>`. Only the model
+properties are used: a `-D` override on the command line is **not** visible to the YAML (copy the file with
+resource filtering if it must be). An undefined `${...}` is a configuration error.
 
 ---
 
@@ -304,17 +393,14 @@ stages:
 
 generators:
   - name: sdk-core
-    enabled: true
-    template: psm-sdk-core
+    engine: psm
+    type: psm-sdk-core
+    uris:
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-common:${judo-psm-generator-sdk-core-version}
+      - mvn:hu.blackbelt.judo.generator:judo-psm-generator-sdk-core-api:${judo-psm-generator-sdk-core-version}
     targetDirectory: ${project.build.directory}/generated-sources/sdk
-  - name: rest-api
-    enabled: true
-    template: psm-jaxrs
-    targetDirectory: ${project.build.directory}/generated-sources/api
-  - name: rest-tests
-    enabled: true
-    template: psm-restassured
-    targetDirectory: ${project.build.directory}/generated-test-sources/restassured
+    templateParameters:
+      apiPrefix: com.example.api
 
 validation:
   enabled: true

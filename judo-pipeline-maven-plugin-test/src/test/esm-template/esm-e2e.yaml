@@ -1,0 +1,12 @@
+# Test template for the "esm" generator of pipeline-zeta-generators.yaml (type: esm-e2e).
+# One file for the model, one per actor type (actorTypeBased).
+templates:
+  - name: model
+    pathExpression: "'model.txt'"
+    templateName: esm/model.hbs
+    actorTypeBased: false
+
+  - name: actor
+    pathExpression: "#actorType.name + '/actor.txt'"
+    templateName: esm/actor.hbs
+    actorTypeBased: true

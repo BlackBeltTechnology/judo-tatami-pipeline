@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>hu.blackbelt.judo.tatami</groupId>
+        <artifactId>judo-tatami-pipeline-parent</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+    <artifactId>judo-tatami-workflow-pipeline-generator</artifactId>
+    <packaging>jar</packaging>
+    <name>JUDO Pipeline Workflow :: Generator support</name>
+    <description>
+        Plain-jar (not an OSGi bundle) generator support of the pipeline workflow: the generic GeneratorWork that
+        renders PSM, ESM and UI templates on the models of the TransformationContext. It is found through
+        ServiceLoader by judo-tatami-workflow-pipeline (GeneratorWorkFactory) and is a dependency of
+        judo-pipeline-maven-plugin. The engines are Epsilon-free. See change: yaml-pipeline-generators.
+    </description>
+
+    <build>
+        <plugins>
+            <!-- No Epsilon / ETL / Northwind model on the compile/runtime class path of the generator support
+                 (yaml-pipeline-generators D1a; test scope may use the Northwind ESM model). The rule bites on a
+                 transitive dependency too (searchTransitive). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>ban-epsilon</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>hu.blackbelt.epsilon:*:*:*:compile</exclude>
+                                        <exclude>hu.blackbelt.epsilon:*:*:*:runtime</exclude>
+                                        <exclude>org.eclipse.epsilon:*:*:*:compile</exclude>
+                                        <exclude>org.eclipse.epsilon:*:*:*:runtime</exclude>
+                                        <exclude>*:*-etl:*:*:compile</exclude>
+                                        <exclude>*:*-etl:*:*:runtime</exclude>
+                                        <exclude>*:*.model.northwind:*:*:compile</exclude>
+                                        <exclude>*:*.model.northwind:*:*:runtime</exclude>
+                                    </excludes>
+                                    <message>Epsilon, ETL and the Northwind models are banned from the compile/runtime class path of the generator support (yaml-pipeline-generators D1a).</message>
+                                </bannedDependencies>
+                            </rules>
+                            <fail>true</fail>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <dependencies>
+        <dependency>
+            <groupId>hu.blackbelt.judo.tatami</groupId>
+            <artifactId>judo-tatami-workflow-pipeline</artifactId>
+            <version>${revision}</version>
+        </dependency>
+        <dependency>
+            <groupId>hu.blackbelt.judo.tatami</groupId>
+            <artifactId>judo-pipeline-api</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>hu.blackbelt.judo.meta</groupId>
+            <artifactId>judo-psm-generator-engine</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>hu.blackbelt.judo.meta</groupId>
+            <artifactId>judo-esm-generator-engine</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>hu.blackbelt.judo.meta</groupId>
+            <artifactId>judo-ui-generator-engine</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>hu.blackbelt.judo.generator</groupId>
+            <artifactId>judo-generator-commons</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>hu.blackbelt.judo.meta</groupId>
+            <artifactId>hu.blackbelt.judo.meta.esm.model.northwind</artifactId>
+            <scope>test</scope>
+            <!-- the generator tests run on an Epsilon-free class path (D1a, TP-24): the model's own Epsilon
+                 dependencies are not needed to build the in-memory Northwind ESM -->
+            <exclusions>
+                <exclusion>
+                    <groupId>hu.blackbelt.epsilon</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.eclipse.epsilon</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- PipelineFacade: the facade-level generator results (TP-21, TP-22) are tested against the real workflow -->
+        <dependency>
+            <groupId>hu.blackbelt.judo.tatami</groupId>
+            <artifactId>judo-pipeline-core</artifactId>
+            <version>${revision}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

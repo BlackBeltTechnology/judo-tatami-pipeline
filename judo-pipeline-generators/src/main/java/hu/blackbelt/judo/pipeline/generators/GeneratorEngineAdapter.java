@@ -36,7 +36,13 @@ import java.util.Map;
  * into the engine-specific parameter object and invoke the underlying generator.
  *
  * @param <T> the discriminator type (e.g., {@code ActorType}, {@code Application})
+ *
+ * @deprecated Superseded by {@code hu.blackbelt.judo.tatami.workflow.pipeline.generator.GeneratorWork}
+ *             (module {@code judo-tatami-workflow-pipeline-generator}), which runs the generators inside the
+ *             workflow on the in-memory models of the TransformationContext (no adapter lookup, no {@code null} context).
+ *             Scheduled for removal.
  */
+@Deprecated(forRemoval = true)
 public interface GeneratorEngineAdapter<T> extends GeneratorAdapter {
 
     /**

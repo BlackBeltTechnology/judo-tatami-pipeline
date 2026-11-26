@@ -1,6 +1,10 @@
 # Pipeline Generators Specification
 
-## ADDED Requirements
+## Purpose
+
+Defines how pipeline generators produce source code from the models (generator Works, template URIs, target directories, errors and result aggregation).
+
+## Requirements
 
 ### Requirement: Generator Engine Adapter Interface
 The system SHALL provide a common interface for all generator engine adapters.

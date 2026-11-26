@@ -51,12 +51,13 @@ class PersistedQueryBootTest {
         // 1. the Zeta pipeline with the shipped example config on the Northwind ESM
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         NorthwindEsmModel.fullDemo().saveEsmModel(esmSaveArgumentsBuilder().validateModel(false).outputStream(bytes));
-        PipelineConfig config = YamlConfigLoader.load(FULL_CONFIG, Map.of("project.build.directory", tempDir.toString()));
+        PipelineConfig config = YamlConfigLoader.load(FULL_CONFIG, ExampleConfigSupport.properties(tempDir.toString()));
         PipelineParameters parameters = ConfigTranslator.toPipelineParameters(config);
         assertThat(parameters.getIgnoreAsm2Query()).isFalse();
 
         EsmModel esm = EsmModel.loadEsmModel(esmLoadArgumentsBuilder().inputStream(new ByteArrayInputStream(bytes.toByteArray())));
         ZetaPipelineWorkflow workflow = new ZetaPipelineWorkflow(parameters, esm);
+        workflow.withGeneratorWorkFactory(ExampleConfigSupport.NO_OP_GENERATORS);
         workflow.startPipeline();
         TransformationContext context = workflow.getTransformationContext();
         context.setModelName(NAME);
