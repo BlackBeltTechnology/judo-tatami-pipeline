@@ -5,8 +5,8 @@ defaultPhase = COMPILE, requiresDependencyResolution = COMPILE, threadSafe = tru
 
 Runs the full JUDO transformation pipeline from `pipeline.yaml` by delegating to
 `PipelineFacade`, which drives `ZetaPipelineWorkflow` or `EpsilonPipelineWorkflow`.
-Configured generators are created and run by the workflow (`GeneratorWork`, placed by `after`), in parallel with the
-transformations of their phase, on the in-memory models of the context; this goal only supplies the Maven inputs. `GenerateMojo` runs them separately on saved models.
+Configured generators are created and run by the workflow (`GeneratorWork`, placed by `after`), starting with their
+phase and running beside the later phases (joined at the end; see change: JNG-6454), on the in-memory models of the context; this goal only supplies the Maven inputs. `GenerateMojo` runs them separately on saved models.
 
 ## Injected components
 

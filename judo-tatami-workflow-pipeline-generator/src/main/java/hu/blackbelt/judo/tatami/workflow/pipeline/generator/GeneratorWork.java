@@ -175,6 +175,7 @@ public class GeneratorWork extends AbstractTransformationWork {
     // -------------------------------------------------------------------------
 
     private List<String> generate() throws Exception {
+        long prepareStart = System.nanoTime();
         TransformationContext context = getTransformationContext();
         String name = config.getName();
         GeneratorEngines engine = GeneratorEngines.of(config.getEngine());
@@ -255,9 +256,19 @@ public class GeneratorWork extends AbstractTransformationWork {
             // rewrites resource contents), which is not thread safe: two generators of one parallel phase on the same
             // model failed with ArrayIndexOutOfBounds / NoSuchElement. The engine run is therefore serialized per model;
             // template loading, class loaders and everything above stay parallel.
+            long lockRequested = System.nanoTime();
             synchronized (model) {
-                return engine.generate(model, generatorContext, selected, target,
+                long engineStart = System.nanoTime();
+                List<String> files = engine.generate(model, generatorContext, selected, target,
                         LoggerFactory.getLogger("generator." + name), () -> variables, config.isValidateChecksum());
+                long engineEnd = System.nanoTime();
+                // prepare = uris, class loader, helpers, templates; wait = blocked by another generator on the
+                // same model (the engine run is serialized per model); engine = the generation itself
+                LOG.info(String.format(java.util.Locale.ROOT,
+                        "generator %s timing: prepare %.2f s, wait for %s model %.2f s, engine %.2f s, %d files",
+                        name, (lockRequested - prepareStart) / 1e9, engine.engine(), (engineStart - lockRequested) / 1e9,
+                        (engineEnd - engineStart) / 1e9, files == null ? 0 : files.size()));
+                return files;
             }
         } catch (LinkageError e) {
             throw new IllegalStateException("generator '" + name + "': a class of the engine or of the templates could "
