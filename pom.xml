@@ -85,7 +85,7 @@
         <judo-generator-commons-version>1.0.0.20261127_083832_980d0793_develop</judo-generator-commons-version>
         <judo-psm-generator-sdk-core-version>1.0.0.20261128_041949_b15f9bbe_develop</judo-psm-generator-sdk-core-version>
         <judo-psm-generator-jaxrs-version>1.0.0.20261128_041818_c58806b4_develop</judo-psm-generator-jaxrs-version>
-        <judo-ui-react-template-version>1.0.0.20261128_041954_ebf2331d_develop</judo-ui-react-template-version>
+        <judo-ui-react-template-version>1.0.0.20261203_114957_1c620392_develop</judo-ui-react-template-version>
         <judo-ui-typescript-rest-template-version>1.0.0.20261128_041733_b2a7b33a_develop</judo-ui-typescript-rest-template-version>
         <judo-meta-jql-version>1.0.4.20260312_044738_20a09856_develop</judo-meta-jql-version>
         <judo-meta-jcl-version>1.0.2.20260312_045054_5e986c84_develop</judo-meta-jcl-version>
