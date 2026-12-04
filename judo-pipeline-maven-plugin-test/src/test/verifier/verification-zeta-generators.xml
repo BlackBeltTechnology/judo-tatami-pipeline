@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- TP-26: judo-pipeline:execute `execute-northwind-zeta-generators` (pipeline-zeta-generators.yaml): the model files,
      the SDK API, a JAX-RS resource interface, the React app (base template + override marker) and the ESM test
-     template output exist. <contains> is a regular expression: dots are escaped. -->
+     template output exist. <contains> is a regular expression: dots are escaped.
+     TP-33 (JNG-6460, master design D9): the plugin's esm2ui carries the judo-tatami-client JNG-6004 self-target fix -
+     the changeShipment OperationFormCallAction copy on the OrderInfo output page (_bkO1JzSTEeuqJdxygIlDEw) targets the
+     changeShipment OperationUnmappedInputPageDefinition, not its containing output page. Parentheses are escaped. -->
 <verifications xmlns="http://maven.apache.org/verifications/1.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/verifications/1.0.0 http://maven.apache.org/xsd/verifications-1.0.0.xsd">
     <files>
         <file>
@@ -19,6 +22,7 @@
         <file>
             <location>target/generated-resources/model-zeta-generators/northwind-ui.model</location>
             <exists>true</exists>
+            <contains>_sRFjSvKfEeqHK7TZJcAcOA\)/OperationFormCallAction/\(discriminator/InternalUser/\(esm/_bkO1JzSTEeuqJdxygIlDEw\)/OperationOutputPageDefinition\)"[^>]*targetPageDefinition="InternalUser/\(esm/_sRFjSvKfEeqHK7TZJcAcOA\)/OperationUnmappedInputPageDefinition"</contains>
         </file>
         <file>
             <location>target/generated-resources/model-zeta-generators/northwind-rdbms_hsqldb.model</location>
