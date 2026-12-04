@@ -14,7 +14,7 @@ Role: carry the judo-tatami-client esm2ui fix into `judo-pipeline-maven-plugin` 
 
 ## F. Folded test tasks (test-plan.md, automated rows)
 
-- [ ] Add itest test: REG pipeline carries the fix — in judo-pipeline-maven-plugin-test; copy harness glue from
+- [x] Add itest test: REG pipeline carries the fix — in judo-pipeline-maven-plugin-test; copy harness glue from
       runtime/judo-tatami-pipeline/judo-pipeline-maven-plugin-test/pom.xml (the `pipeline-zeta-generators.yaml` execution that saves `northwind-ui.model`) and its `src/test/verifier` files (maven-verifier-plugin `<contains>`); Triple: judo-tatami-pipeline built against the feature judo-tatami-client / that Northwind run / the saved `northwind-ui.model` contains the changeShipment call copy on the InternationalOrderInfo output page with `targetPageDefinition` = the changeShipment `OperationUnmappedInputPageDefinition` (positive match; Java regex with escaped parentheses, see test-plan TP-33)
       (test-plan #TP-33)
 
