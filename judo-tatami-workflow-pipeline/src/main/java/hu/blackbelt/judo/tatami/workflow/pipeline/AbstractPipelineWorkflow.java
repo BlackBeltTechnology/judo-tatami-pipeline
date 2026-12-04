@@ -21,6 +21,7 @@ package hu.blackbelt.judo.tatami.workflow.pipeline;
  */
 
 import hu.blackbelt.judo.meta.esm.runtime.EsmModel;
+import hu.blackbelt.judo.meta.esm.runtime.EsmModelCache;
 import hu.blackbelt.judo.meta.psm.runtime.PsmModel;
 import hu.blackbelt.judo.pipeline.GeneratorPlacement;
 import hu.blackbelt.judo.pipeline.GeneratorWorkConfig;
@@ -406,6 +407,11 @@ public abstract class AbstractPipelineWorkflow {
         setupWorkParameters();
 
         PipelineParameters p = parameters;
+
+        if (p.getRunInParallel()) {
+            // JNG-6461: install the EsmModelCache content adapter single-threaded, before parallel works read the ESM
+            transformationContext.getByClass(EsmModel.class).ifPresent(esm -> EsmModelCache.getCache(esm.getResourceSet()));
+        }
 
         Optional<Work> validateEsmWork = p.getValidateModels()
                 ? Optional.of(createEsmValidationWork())
