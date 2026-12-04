@@ -9,8 +9,8 @@ Role: carry the judo-tatami-client esm2ui fix into `judo-pipeline-maven-plugin` 
 
 ## 1. judo-tatami-pipeline (rank 10)
 
-- [ ] 1.1 Pick up the feature build of judo-tatami-client: `./project.py -bm feature/JNG-6460_AdoptYamlPipeline -fv -up` (property `judo-tatami-client-version` in the root `pom.xml`).
-- [ ] 1.2 Confirm the plugin's esm2ui comes from that version (`mvn dependency:tree` on `judo-pipeline-maven-plugin`).
+- [x] 1.1 Pick up the feature build of judo-tatami-client: `./project.py -bm feature/JNG-6460_AdoptYamlPipeline -fv -up` (property `judo-tatami-client-version` in the root `pom.xml`).
+- [x] 1.2 Confirm the plugin's esm2ui comes from that version (`mvn dependency:tree` on `judo-pipeline-maven-plugin`).
 
 ## F. Folded test tasks (test-plan.md, automated rows)
 
