@@ -69,15 +69,15 @@
         <judo-tatami-util-version>1.0.0.20261128_041341_2f0585f0_develop</judo-tatami-util-version>
         <judo-tatami-base-version>1.1.6.20261206_042700_2d5e5db7_develop</judo-tatami-base-version>
         <judo-tatami-jsl-version>1.1.4.20261206_043952_8fca356f_develop</judo-tatami-jsl-version>
-        <judo-tatami-client-version>1.1.0.20261206_043331_4bb4c6e2_develop</judo-tatami-client-version>
-        <judo-tatami-version>1.1.0.20261206_043923_4f30d2f7_develop</judo-tatami-version>
+        <judo-tatami-client-version>1.1.0.20261207_100349_d1e4271b_develop</judo-tatami-client-version>
+        <judo-tatami-version>1.1.0.20261207_102314_6eafd1cf_develop</judo-tatami-version>
 
         <!-- Zeta framework version - using SNAPSHOT for local development -->
         <judo-zeta-version>1.0.0.20261127_083813_19e56314_develop</judo-zeta-version>
 
         <!-- Model versions -->
         <judo-meta-rdbms-version>1.0.2.20261128_041427_b53c58e1_develop</judo-meta-rdbms-version>
-        <judo-meta-esm-version>1.2.0.20261206_041647_0d128fd3_develop</judo-meta-esm-version>
+        <judo-meta-esm-version>1.2.0.20261207_100356_4c38555e_develop</judo-meta-esm-version>
         <judo-meta-psm-version>1.3.0.20261206_041703_48fe5552_develop</judo-meta-psm-version>
         <judo-meta-ui-version>1.1.0.20261206_041639_b8c9649c_develop</judo-meta-ui-version>
 
@@ -92,7 +92,7 @@
         <judo-meta-script-version>1.0.2.20261206_043104_b9732252_develop</judo-meta-script-version>
         <judo-meta-asm-version>1.1.4.20261128_040947_1558ebe6_develop</judo-meta-asm-version>
         <judo-meta-expression-version>1.0.5.20261128_041609_a983e063_develop</judo-meta-expression-version>
-        <judo-meta-expression-asm-version>1.0.5.20261128_042000_7bf1c7c7_develop</judo-meta-expression-asm-version>
+        <judo-meta-expression-asm-version>1.0.5.20261207_100355_4d665663_develop</judo-meta-expression-asm-version>
         <judo-meta-expression-esm-version>1.0.2.20261206_042753_b50748ba_develop</judo-meta-expression-esm-version>
         <judo-meta-expression-psm-version>1.0.5.20261206_042248_b027cd53_develop</judo-meta-expression-psm-version>
         <judo-meta-query-version>1.0.3.20261128_040952_98d2e883_develop</judo-meta-query-version>
