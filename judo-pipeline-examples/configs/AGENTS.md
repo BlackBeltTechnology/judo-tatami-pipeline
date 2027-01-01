@@ -4,7 +4,7 @@ Reference `pipeline.yaml` files shipped as a resource artifact (no Java).
 
 | File | Purpose |
 | --- | --- |
-| `pipeline-benchmark.yaml` | Benchmark-oriented config. |
+| `pipeline-benchmark.yaml` | Benchmark config for the `pipeline:benchmark` Maven goal. `engine: ZETA`, `parallel: false` for reproducible runs; stages `esm2psm`, `psm2asm`, `psm2measure`, `asm2rdbms` (hsqldb), no generators. Metrics go to `benchmark-pipeline-metrics.json`. |
 | `pipeline-comparison.yaml` | ETL↔Zeta comparison config. Header comment: `engine: ETL` needs `judo-tatami-workflow-pipeline-etl` (`<type>pom</type>`) as plugin dependency. See change: split-etl-artifacts. |
 | `pipeline-full.yaml` | Full pipeline, all stages: every stage the runtime file contract needs (`esm2psm`, `psm2asm`, `psm2measure`, `asm2expression`, `asm2rdbms` with dialects, `rdbms2liquibase`, keycloak / script stages) plus `asm2query` (writes `<name>-query.model`; needs `asm2expression`). Booted by `PersistedQueryBootTest`. See change: persisted-query-model. `generators:` migrated to the D6 schema (`name`, `engine: psm`, `type`, `uris` as `mvn:` coordinates with `${judo-psm-generator-*-version}` placeholders, `targetDirectory`, `templateParameters`): psm-sdk, psm-jaxrs, psm-restassured. See change: yaml-pipeline-generators. |
 | `pipeline-minimal.yaml` | Minimal stage set. Header comment: `engine: ETL` needs `judo-tatami-workflow-pipeline-etl` (`<type>pom</type>`) as plugin dependency. See change: split-etl-artifacts. |
