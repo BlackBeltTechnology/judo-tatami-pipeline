@@ -1,0 +1,34 @@
+[
+  {
+    "path": "judo-pipeline-maven-plugin-test/src/test/esm-template/esm",
+    "reason": "Test data: input or expected output that tests read or compare"
+  },
+  {
+    "path": "judo-pipeline-maven-plugin-test/src/test/ui-react-override/actor",
+    "reason": "Test data: input or expected output that tests read or compare"
+  },
+  {
+    "path": "judo-tatami-workflow-pipeline-generator/src/test/helper-src/a/fixture/a",
+    "reason": "Test data: input or expected output that tests read or compare"
+  },
+  {
+    "path": "judo-tatami-workflow-pipeline-generator/src/test/helper-src/b/fixture/b",
+    "reason": "Test data: input or expected output that tests read or compare"
+  },
+  {
+    "path": "judo-tatami-workflow-pipeline-generator/src/test/resources/generator-templates/esm/base/esm",
+    "reason": "Test data: input or expected output that tests read or compare"
+  },
+  {
+    "path": "judo-tatami-workflow-pipeline-generator/src/test/resources/generator-templates/psm/base/psm",
+    "reason": "Test data: input or expected output that tests read or compare"
+  },
+  {
+    "path": "judo-tatami-workflow-pipeline-generator/src/test/resources/generator-templates/psm/override/psm",
+    "reason": "Test data: input or expected output that tests read or compare"
+  },
+  {
+    "path": "judo-tatami-workflow-pipeline-generator/src/test/resources/generator-templates/ui/base/ui",
+    "reason": "Test data: input or expected output that tests read or compare"
+  }
+]
