@@ -6,7 +6,7 @@ Unit tests of the generator support on an Epsilon-free test class path (Northwin
 | --- | --- |
 | `EpsilonFreeClassPathTest.java` | No Epsilon/ETL class on the test class path; commons logger present (TP-24). See change: yaml-pipeline-generators. |
 | `GeneratorContinuationTest.java` | Real workflow + `DefaultGeneratorWorkFactory`: failing generators do not stop transformations, models saved (TP-21); unreached phases leave no result (TP-22). Facade-side assertions wait for task 1.42. See change: yaml-pipeline-generators. Also through `PipelineFacade` (test dep `judo-pipeline-core`): TP-21 result FAILED, two FAILED `GeneratorResult`s + `GENERATOR` errors, all transformation models saved; TP-22 phase-2 SUCCESS, phase-4 + disabled SKIPPED, FAILED from validation (`TRANSFORMATION`); no generators → SUCCESS, empty results. YAML `name: off` parses as boolean — use other names. |
-| `GeneratorEnginesTest.java` | psm/esm/ui engines on in-memory Northwind, `applications` filter, layered uris (TP-5..8). See change: yaml-pipeline-generators. |
+| `GeneratorEnginesTest.java` | psm/esm/ui engines on in-memory Northwind, `applications` filter, layered uris (TP-5..8). See change: yaml-pipeline-generators. PSM actor names keep the `URIConverter`. See change: JNG-6462. |
 | `GeneratorHelpersTest.java` | Helper jar in `classpath:`, accessor, TCCL restore (TP-14); class loader isolation in one parallel phase (TP-15). See change: yaml-pipeline-generators. |
 | `GeneratorReportTest.java` | `GeneratorReport` lines: describe (explicit/default after, phase, disabled, invalid after), result lines, failedNames. See change: yaml-pipeline-generators. |
 | `GeneratorRunnerTest.java` | `GeneratorRunner` D7 errors/warnings (TP-28). See change: yaml-pipeline-generators. |

@@ -51,6 +51,17 @@ class GeneratorEnginesTest {
     Path temp;
 
     @Test
+    @DisplayName("JNG-6462: reading the actor names keeps the URI settings of the shared PSM resource set")
+    void psmActorNamesKeepTheUriSettings() throws Exception {
+        var resourceSet = NorthwindModels.psm().getResourceSet();
+        var converter = resourceSet.getURIConverter();
+
+        assertThat(GeneratorEngines.of("psm").discriminatorNames(NorthwindModels.psm())).isNotEmpty();
+
+        assertThat(resourceSet.getURIConverter()).isSameAs(converter);
+    }
+
+    @Test
     @DisplayName("TP-5 psm engine: per-model file and one file per actor type from the in-memory PSM, no -psm.model read")
     void psmEngineOnInMemoryModel() throws Exception {
         TransformationContext context = NorthwindModels.context();
