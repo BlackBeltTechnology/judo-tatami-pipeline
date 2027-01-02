@@ -33,7 +33,6 @@ import hu.blackbelt.judo.meta.psm.PsmUtils;
 import hu.blackbelt.judo.meta.psm.generator.engine.PsmGenerator;
 import hu.blackbelt.judo.meta.psm.generator.engine.PsmGeneratorParameter;
 import hu.blackbelt.judo.meta.psm.runtime.PsmModel;
-import hu.blackbelt.judo.meta.psm.support.PsmModelResourceSupport;
 import hu.blackbelt.judo.meta.ui.Application;
 import hu.blackbelt.judo.meta.ui.generator.engine.UiGenerator;
 import hu.blackbelt.judo.meta.ui.generator.engine.UiGeneratorParameter;
@@ -187,8 +186,8 @@ abstract class GeneratorEngines {
 
         @Override
         Set<String> discriminatorNames(Object model) {
-            return PsmModelResourceSupport.psmModelResourceSupportBuilder()
-                    .resourceSet(((PsmModel) model).getResourceSet()).build()
+            // not a new resource support: that would replace the URI settings of the shared resource set (JNG-6462)
+            return ((PsmModel) model).getPsmModelResourceSupport()
                     .getStreamOfPsmAccesspointActorType().map(Psm::name).collect(Collectors.toCollection(LinkedHashSet::new));
         }
 
